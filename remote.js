@@ -2,16 +2,17 @@
 const $=id=>document.getElementById(id);
 const roomId=new URLSearchParams(location.search).get('room');
 const secret=location.hash.slice(1);
-let connection,peer,me,room,microphone,tab='browse',lastRows='';
+let home,connection,peer,me,room,microphone,tab='browse',lastRows='';
 const notice=text=>$('status').textContent=text;
 function send(op,extra={}){
   if(!connection || ![1,'open'].includes(connection.readyState))return notice('連線已中斷，請重新加入');
+  if(home)return home.command(op,extra);
   connection.send(JSON.stringify({op,entry:room?.current?.entry,...extra}));
 }
 function render(){
   if(!room || !me)return;
   $('name').textContent=room.name;
-  $('role').textContent=me.role==='host'?'房主遙控':'訪客點歌';
+  $('role').textContent=home?'在家獨唱':me.role==='host'?'房主遙控':'訪客點歌';
   $('pair').hidden=true;
   $('room').hidden=false;
   $('live').textContent=!room.online?'等待電視端連線':room.playing?'演唱中':'等待播放';
@@ -41,7 +42,7 @@ function render(){
     const info=document.createElement('div'),title=document.createElement('strong'),artist=document.createElement('small');
     const rank=ranks.get(song.id);
     title.textContent=(tab==='browse'?'':rank+'　')+song.title;
-    artist.textContent=song.artist;
+    artist.textContent=song.artist+(home&&song.direct?' · 原檔音訊':'');
     info.append(title,artist);row.append(info);
     function action(text,op){
       const button=document.createElement('button');
@@ -67,12 +68,14 @@ function render(){
 }
 let parts='';
 function receive(event){
+  if(home&&typeof event.data!=="string")return home.bytes(event.data);
   let msg=JSON.parse(event.data);
   if(msg.type==='part'){
     parts+=msg.part;
     if(!msg.last)return;
     msg=JSON.parse(parts);parts='';
   }
+  if(home)return home.receive(msg);
   if(msg.type==='error'){notice(msg.message);lastRows='';}
   if(msg.type==='hello'){me=msg;lastRows='';notice('已連線 · 共 '+me.songs.length+' 首');}
   if(msg.type==='state'){
@@ -84,7 +87,8 @@ function receive(event){
   render();
 }
 function disconnected(){
-  $('room').hidden=true;
+  home?.close();home=null;
+  $('room').hidden=$('createHome').hidden=true;
   $('rows').replaceChildren();
   me=room=null;parts=lastRows='';
   peer?.close();
@@ -93,6 +97,7 @@ function disconnected(){
 }
 function bind(channel){
   connection=channel;
+  if(channel.label==='home'){channel.binaryType='arraybuffer';home=createHome(channel);}
   channel.onmessage=receive;
   channel.onclose=disconnected;
   channel.onerror=()=>notice('無法連線，請確認私人網路或重新配對。');
@@ -119,6 +124,10 @@ if(roomId && secret){
   bind(socket);
   socket.onopen=()=>socket.send(JSON.stringify({token:secret}));
 }else{
+  if(new URLSearchParams(location.search).has('home')){
+    document.querySelector('#pair h1').textContent='在家獨唱 · 私人邀請';
+    $('role').textContent='獨立包廂';
+  }
   $('pair').hidden=false;
   $('accept').disabled=!secret;
   notice(secret?'收到私人邀請':'請使用房主提供的邀請連結');

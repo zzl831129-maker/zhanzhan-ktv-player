@@ -38,3 +38,37 @@ nav button{flex:1;padding:9px 5px}
   button:enabled:active{transform:scale(.95)}
   button.done{animation:confirm .2s ease-out;color:var(--mint)}
 }
+
+#createHome label,#createHome button{display:block;margin:16px 0}
+main.solo{width:min(100%,1050px)}
+.solo #room:not([hidden]){display:grid;grid-template-columns:minmax(0,1.6fr) minmax(285px,1fr);gap:20px;align-items:start}
+.solo #current{min-width:0}
+.solo #rows{max-height:68vh;overflow:auto}
+.solo #modeLabel,.solo #guideLabel,.solo #mine,.solo #refresh{display:none}
+.solo nav{margin-top:0}
+#scene{position:relative;isolation:isolate;overflow:hidden;border-radius:13px;background:#020b17;aspect-ratio:16/9;container-type:inline-size}
+#scene:fullscreen,#scene.large{width:100%;height:100%;border-radius:0}
+#scene.large{position:fixed;inset:0;z-index:10}
+#track{width:100%;height:100%;display:block}
+#expand{position:absolute;right:5px;top:5px;z-index:2;background:#07142688;padding:4px 10px;font-size:20px}
+#lyrics{position:absolute;bottom:12%;left:3%;right:3%;text-align:center;z-index:1;line-height:1.35;font-size:clamp(17px,6cqw,82px);font-weight:800;filter:drop-shadow(0 2px 2px black);overflow-wrap:anywhere}
+#lyric{color:#ffe383}
+#lyric span{background:linear-gradient(to right,#ffe383 var(--fill,0%),white var(--fill,0%));background-clip:text;color:transparent}
+#following{font-size:.65em;font-weight:500;margin-top:.4em}
+#elapsed{font-variant-numeric:tabular-nums}
+#homeStage .actions{justify-content:space-between}
+#homeStage #transfer{text-align:right;flex:2}
+.solo #seek{margin:8px 0}
+@media(max-width:760px){
+  .solo #room:not([hidden]){display:block}
+  .solo nav{margin-top:16px}
+  .solo #current{padding:12px}
+  main.solo{padding:12px}
+  .solo #rows{max-height:none}
+}
+@media(prefers-reduced-motion:no-preference){#lyric.sung{animation:rise .18s ease-out}}
+
+#leaveHome{display:block;margin:12px 0 0 auto;font-size:14px;background:transparent;color:#bdd5e7}
+.solo #catalog{min-width:0}
+.solo #current input,.solo #current select{max-width:100%}
+.solo #current label{min-width:0}
