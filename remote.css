@@ -1,0 +1,40 @@
+:root{color-scheme:dark;font:16px/1.55 system-ui,"Microsoft JhengHei",sans-serif;background:#09121f;color:#f0f6ff;--mint:#80e1d4;--edge:#2c4359}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 16% 0,#143449,transparent 42rem)}
+main{margin:auto;width:min(100%,660px);padding:20px 16px 44px}
+header,.actions,.row,nav{display:flex;align-items:center;gap:10px}
+header strong{font-size:21px;flex:1;overflow-wrap:anywhere}
+.logo{height:28px;width:28px;border-radius:50%;border:7px solid var(--mint)}
+small,p,label{font-size:14px;color:#b6cadf}
+small,#status{color:var(--mint)}
+h1,h2,p{margin:6px 0 12px}
+h1{font-size:23px;line-height:1.3;overflow-wrap:anywhere}
+h2{font-size:19px}
+button,select,input,textarea{font:inherit;padding:9px 13px;min-height:44px;color:inherit;border:1px solid #35516b;border-radius:11px;background:#1d3249;max-width:100%}
+textarea,input,select{display:block;width:100%;background:#0a1626;margin:7px 0;accent-color:var(--mint);min-width:0}
+textarea{resize:vertical}
+button{cursor:pointer;font-weight:600;font-size:15px}
+button:disabled{opacity:.65;cursor:default}
+button.primary,button[aria-pressed=true]{background:var(--mint);color:#062d30;border-color:transparent}
+:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+section{background:#122135;border:1px solid var(--edge);border-radius:18px;padding:18px}
+#current{background:linear-gradient(125deg,#193d4e,#16223a 72%)}
+#status{min-height:22px;margin:14px 0;overflow-wrap:anywhere}
+#current p:empty{display:none}
+.actions{flex-wrap:wrap;margin:8px 0}
+.actions>*{flex:1;min-width:82px}
+nav{margin:20px 0 12px}
+nav button{flex:1;padding:9px 5px}
+.row{border-bottom:1px solid var(--edge);padding:14px 0;flex-wrap:wrap}
+.row>div{flex:1;min-width:110px;overflow-wrap:anywhere}
+.row small{display:block;color:#b6cadf}
+#refresh{margin-top:18px}
+[hidden]{display:none!important}
+@keyframes rise{from{transform:translateY(9px);opacity:.35}}
+@keyframes confirm{from{transform:scale(.93)}}
+@media(prefers-reduced-motion:no-preference){
+  section,dialog[open],#rows.enter{animation:rise .22s ease-out}
+  button{transition:transform .14s,background .16s}
+  button:enabled:active{transform:scale(.95)}
+  button.done{animation:confirm .2s ease-out;color:var(--mint)}
+}

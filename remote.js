@@ -1,0 +1,162 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const roomId=new URLSearchParams(location.search).get('room');
+const secret=location.hash.slice(1);
+let connection,peer,me,room,microphone,tab='browse',lastRows='';
+const notice=text=>$('status').textContent=text;
+function send(op,extra={}){
+  if(!connection || ![1,'open'].includes(connection.readyState))return notice('連線已中斷，請重新加入');
+  connection.send(JSON.stringify({op,entry:room?.current?.entry,...extra}));
+}
+function render(){
+  if(!room || !me)return;
+  $('name').textContent=room.name;
+  $('role').textContent=me.role==='host'?'房主遙控':'訪客點歌';
+  $('pair').hidden=true;
+  $('room').hidden=false;
+  $('live').textContent=!room.online?'等待電視端連線':room.playing?'演唱中':'等待播放';
+  $('now').textContent=room.current?.title||'選一首歌，開始唱';
+  $('artist').textContent=room.current?.artist||'';
+  $('list').textContent='待播 '+room.queue.length;
+  $('host').hidden=me.role!=='host';
+  $('toggle').textContent=room.playing?'暫停':'播放';
+  $('seek').max=room.current?.duration||1;
+  if(document.activeElement!==$('seek'))$('seek').value=room.position;
+  for(const key of ['volume','key','guide','mode']){
+    if(document.activeElement!==$(key))$(key).value=room.settings[key];
+  }
+  const query=$('search').value.trim().toLowerCase();
+  const signature=JSON.stringify([tab,query,room.queue,room.current?.entry]);
+  if(signature===lastRows)return;
+  lastRows=signature;
+  const rows=$('rows');
+  rows.replaceChildren();
+  const ranks=new Map(room.queue.map((item,i)=>[item.id,i+1]));
+  const list=tab==='browse'?me.songs.filter(song=>(song.title+' '+song.artist).toLowerCase().includes(query)):
+    room.queue.filter(song=>tab==='list'||song.owner===me.user);
+  if(!list.length)rows.textContent=tab==='browse'?'沒有符合的歌曲':'尚未點歌';
+  for(const song of list){
+    const row=document.createElement('div');
+    row.className='row';
+    const info=document.createElement('div'),title=document.createElement('strong'),artist=document.createElement('small');
+    const rank=ranks.get(song.id);
+    title.textContent=(tab==='browse'?'':rank+'　')+song.title;
+    artist.textContent=song.artist;
+    info.append(title,artist);row.append(info);
+    function action(text,op){
+      const button=document.createElement('button');
+      button.textContent=text;
+      button.onclick=()=>{
+        button.disabled=true;
+        send(op,{id:song.id,entry:song.entry});
+        setTimeout(()=>{if(button.isConnected)button.disabled=false;},1500);
+      };
+      row.append(button);
+      return button;
+    }
+    if(tab==='browse'){
+      const button=action(rank?'✓ 第 '+rank+' 首':'＋ 點歌','add');
+      button.className=rank?'done':'primary';
+      button.disabled=!!rank;
+    }else{
+      if(me.role==='host')action('插播','first');
+      if(song.owner===me.user || me.role==='host')action('取消','remove');
+    }
+    rows.append(row);
+  }
+}
+let parts='';
+function receive(event){
+  let msg=JSON.parse(event.data);
+  if(msg.type==='part'){
+    parts+=msg.part;
+    if(!msg.last)return;
+    msg=JSON.parse(parts);parts='';
+  }
+  if(msg.type==='error'){notice(msg.message);lastRows='';}
+  if(msg.type==='hello'){me=msg;lastRows='';notice('已連線 · 共 '+me.songs.length+' 首');}
+  if(msg.type==='state'){
+    const added=[msg.current,...msg.queue].find(x=>x && x.owner===me?.user &&
+      ![room?.current,...(room?.queue||[])].some(old=>old?.entry===x.entry));
+    if(added)notice(added.title+' 已點播');
+    room=msg;
+  }
+  render();
+}
+function disconnected(){
+  $('room').hidden=true;
+  $('rows').replaceChildren();
+  me=room=null;parts=lastRows='';
+  peer?.close();
+  microphone?.getTracks().forEach(track=>track.stop());
+  notice('連線已結束，請重新取得邀請。');
+}
+function bind(channel){
+  connection=channel;
+  channel.onmessage=receive;
+  channel.onclose=disconnected;
+  channel.onerror=()=>notice('無法連線，請確認私人網路或重新配對。');
+}
+for(let i=-6;i<=6;i++)$('key').add(new Option(i===0?'原調':i>0?'+'+i:String(i),String(i)));
+for(const key of ['volume','guide','key','mode','seek']){
+  $(key).onchange=()=>{send(key,{value:key==='mode'?$(key).value:Number($(key).value)});$(key).blur();};
+}
+$('toggle').onclick=()=>send(room.playing?'pause':'play');
+$('restart').onclick=()=>send('restart');
+$('skip').onclick=()=>send('skip');
+$('refresh').onclick=()=>send('refresh');
+$('search').oninput=render;
+for(const key of ['browse','list','mine'])$(key).onclick=()=>{
+  tab=key;
+  for(const button of document.querySelectorAll('nav button'))button.setAttribute('aria-pressed',String(key===button.id));
+  $('search').hidden=tab!=='browse';
+  $('rows').classList.remove('enter');
+  requestAnimationFrame(()=>$('rows').classList.add('enter'));
+  render();
+};
+if(roomId && secret){
+  const socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/party-socket/'+encodeURIComponent(roomId));
+  bind(socket);
+  socket.onopen=()=>socket.send(JSON.stringify({token:secret}));
+}else{
+  $('pair').hidden=false;
+  $('accept').disabled=!secret;
+  notice(secret?'收到私人邀請':'請使用房主提供的邀請連結');
+  $('accept').onclick=async()=>{
+    $('accept').disabled=true;
+    try{
+      notice('正在建立回傳碼…');
+      peer=createPeer();
+      peer.ondatachannel=event=>{
+        bind(event.channel);
+        $('micHint').hidden=$('mic').hidden=!peer.getSenders().some(sender=>sender.track?.kind==='audio') &&
+          !peer.getTransceivers().some(t=>t.receiver.track.kind==='audio');
+      };
+      peer.onconnectionstatechange=()=>{
+        if(peer.connectionState==='failed'&&connection)disconnected();
+        if(peer.connectionState==='failed')notice('網路無法直連，請改用私人網路邀請');
+      };
+      await peer.setRemoteDescription(await readPair(secret,'offer'));
+      for(const t of peer.getTransceivers())if(t.receiver.track.kind==='audio')t.direction='sendonly';
+      $('answer').value=await pairingCode(peer,await peer.createAnswer());
+      $('answer').hidden=$('copy').hidden=false;
+      notice('請將回傳碼提供給房主，等待連線');
+    }catch{
+      peer?.close();$('accept').disabled=false;notice('配對失敗，請用新版 Chrome 或 Safari 開啟完整連結。');
+    }
+  };
+  $('copy').onclick=async()=>{try{await copyField($('answer'));notice('已複製，請私下傳給房主');}catch(error){notice(error.message);}};
+  $('mic').onclick=async()=>{
+    try{
+      const sender=peer.getTransceivers().find(t=>t.receiver.track.kind==='audio').sender;
+      if(microphone){
+        microphone.getTracks().forEach(track=>track.stop());microphone=null;
+        await sender.replaceTrack(null);$('mic').textContent='啟用手機麥克風';
+      }else{
+        microphone=await navigator.mediaDevices.getUserMedia({audio:true});
+        if(connection.readyState!=='open')throw Error();
+        await sender.replaceTrack(microphone.getAudioTracks()[0]);$('mic').textContent='關閉手機麥克風';
+      }
+    }catch{microphone?.getTracks().forEach(t=>t.stop());microphone=null;notice('麥克風無法啟用，請確認瀏覽器權限');}
+  };
+}

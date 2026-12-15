@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>詹詹 KTV · 手機點歌</title>
+<link rel="stylesheet" href="remote.css">
+<main>
+<header><span class="logo"></span><strong id="name">詹詹 KTV</strong><small id="role">手機點歌</small></header>
+<p id="status" role="status">正在連線…</p>
+<section id="pair" hidden>
+  <h1>連接私人包廂</h1>
+  <p>開啟房主傳來的完整邀請連結，再將回傳碼私下交給房主。配對會交換網路位址，請只接受信任的邀請並保持此頁開啟。</p>
+  <button id="accept" class="primary">取得回傳碼</button>
+  <textarea readonly id="answer" aria-label="回傳碼" hidden></textarea>
+  <button id="copy" hidden>複製回傳碼</button>
+</section>
+<div id="room" hidden>
+  <section id="current"><small id="live">演唱中</small><h1 id="now"></h1><p id="artist"></p>
+    <div id="host" hidden>
+      <input type="range" id="seek" aria-label="進度" min="0" max="100">
+      <div class="actions"><button id="toggle" class="primary">播放</button><button id="restart">重唱</button><button id="skip">下一首</button></div>
+      <div class="actions"><label>演唱模式<select id="mode"><option value="music">伴奏</option><option value="original">原唱</option><option value="guide">導唱</option><option value="vocal">清唱</option></select></label>
+      <label>升降調<select id="key"></select></label></div>
+      <label>音量<input type="range" id="volume"></label>
+      <label>導唱音量<input type="range" id="guide"></label>
+    </div>
+    <p id="micHint" hidden>開啟麥克風後，聲音會傳到房主的播放端，房主可錄音。</p><button hidden id="mic">啟用手機麥克風</button>
+  </section>
+  <nav><button id="browse" aria-pressed="true">點歌</button><button id="list" aria-pressed="false">待播</button><button id="mine" aria-pressed="false">我點的</button></nav>
+  <input type="search" id="search" placeholder="搜尋歌手或歌名" aria-label="搜尋歌手或歌名">
+  <div id="rows"></div>
+  <button id="refresh">更新歌庫</button>
+</div>
+</main>
+<script src="pair.js"></script><script src="remote.js"></script>
+</html>
