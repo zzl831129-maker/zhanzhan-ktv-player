@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-Hant" data-device-only>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src blob:; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>詹詹 KTV V10.0</title>
+<link rel="stylesheet" href="player.css">
+<main>
+  <header>
+    <h1>詹詹 KTV <span>V10.0</span></h1>
+    <div class="imports">
+      <label class="pick">選擇歌曲<input id="files" type="file" multiple accept=".mp3,.wav,.m4a,.ogg,.flac,.aac,.mp4,.webm,.mov,.lrc,.txt"></label>
+      <label class="pick folder">開啟歌庫資料夾<input id="folder" type="file" webkitdirectory multiple></label>
+    </div>
+  </header>
+  <p id="status" role="status">選取音樂或 MV，可一併選取同檔名的 LRC 歌詞。檔案只在這台裝置播放。</p>
+  <div class="layout"><section class="panel library-panel"><label>搜尋歌曲或歌手<input id="search" type="search" placeholder="想唱哪一首？"></label><div id="songs"></div><h2>待播清單 <small id="queueCount">0</small></h2><div id="queue"></div></section>
+  <section class="panel player"><h2 id="now">選一首歌，開始唱</h2><label class="stage-picker">舞台背景<select id="stageTheme"></select></label><div id="stage"><video id="video" crossorigin="anonymous" playsinline preload="metadata"></video><div id="overlay"><div id="line"></div><small id="nextLine"></small></div></div>
+  <input id="seek" aria-label="播放進度" type="range" min="0" max="100" step="0.1" value="0" disabled><small id="time">00:00 / 00:00</small>
+  <div class="controls"><button id="play" disabled>播放</button><button id="skip">下一首</button><button id="fullscreen">全螢幕</button></div>
+  <div class="controls"><label>音軌<select id="mode" disabled><option value="music">純伴奏</option><option value="guide">導唱</option><option value="original">原唱</option><option value="vocal">清唱</option></select></label><label>音量<input id="volume" type="range" min="0" max="100" value="85"></label></div><p id="audioNote"></p>
+  <nav class="shortcuts" aria-label="播放工具">
+  <button id="jumpSongs">點歌</button><button id="jumpQueue">待播 0</button><button id="openSubtitles">字幕設定</button>
+</nav>
+<dialog id="subtitleSheet" aria-labelledby="sheetTitle">
+  <div class="sheet-head"><h2 id="sheetTitle">字幕設定</h2><button id="closeSubtitles">完成</button></div>
+  <div class="sample"><span>跟著</span>音樂唱</div>
+  <div class="controls"><label><input type="checkbox" id="showLyrics" checked> 顯示同步字幕</label><label>時間調整（秒）<input id="offset" type="number" min="-60" max="60" step="0.1" value="0"></label><label>字體大小 <output id="sizeValue"></output><input id="fontSize" type="range" min="20" max="64" value="36"></label></div><div class="controls lyric-colors"><label>歌詞顏色<input id="lyricColor" type="color" value="#ffffff"></label><label>逐字跑色<input id="highlightColor" type="color" value="#ffe24b"></label><label>字幕背景<input id="backgroundColor" type="color" value="#000000"></label><label>背景不透明度 <output id="backgroundOpacityValue">53%</output><input id="backgroundOpacity" type="range" min="0" max="100" value="53"></label></div><button id="resetLyricColors" type="button">恢復預設顏色</button><p>顏色立即套用，並記在目前瀏覽器。影片內建的字幕無法調色。</p><p>正數延後、負數提前。時間調整只在本次開啟期間生效；純文字草稿只供閱讀。</p></dialog>
+  <details><summary>完整歌詞</summary><div id="lyrics"></div></details></section></div>
+  <footer>支援本機歌曲與 V10 匯出歌庫 · 關閉頁面後需重新選取檔案</footer>
+</main><script src="stage.js" defer></script><script src="player.js" defer></script><script src="device.js" defer></script>
+</html>
