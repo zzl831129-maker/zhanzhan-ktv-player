@@ -90,3 +90,14 @@ main.together{width:min(100%,1080px)}
  main.together{padding:12px}
  .together #rows{max-height:none}
 }
+
+#chatBox{margin:12px 0;padding:12px;background:#0a192a}
+#chatLog{overflow:auto;max-height:150px;overflow-wrap:anywhere}
+#chatLog p{margin:7px 0;color:#ecf6ff}
+#chatLog strong,#quickStatus{color:var(--mint)}
+#chatForm input{flex:4;min-width:120px}
+#chatForm button{min-width:64px}
+#quickQR{display:block;width:min(100%,290px);margin:10px auto;border-radius:12px}
+#quick{margin-bottom:16px}
+#quickCopy,#applyButton{margin-top:12px}
+#requests:not(:empty){background:#17394a;border-radius:12px;padding:12px;margin:12px 0}

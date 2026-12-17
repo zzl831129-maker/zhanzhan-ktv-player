@@ -7,7 +7,9 @@ function sharedStage(){
   $('leaveHome').hidden=true;
   $('micHint').textContent='請戴耳機。開麥後房主與線上唱友會聽到你的歌聲，房主可以錄音。合唱時換歌不會關麥，唱完請手動關閉。';
   $('mic').disabled=true;
-  const stage=createKtvStage(video,$('theme'));
+  $('chatBox').hidden=false;
+  chatForm(text=>send('chat',{text}));
+  if(!video.dataset.stage){createKtvStage(video,$('theme'));video.dataset.stage='on';}
   $('listen').onclick=async()=>{
     try{
       await video.play();
@@ -21,7 +23,7 @@ function sharedStage(){
     if(document.fullscreenElement)return document.exitFullscreen();
     try{await scene.requestFullscreen();}catch{scene.classList.toggle('large');}
   };
-  $('exitLive').onclick=()=>{connection.close();disconnected();};
+  $('exitLive').onclick=()=>{automatic?.stop();connection.close();disconnected();};
   function muted(){
     microphone?.getTracks().forEach(t=>t.stop());microphone=null;
     $('mic').textContent='啟用手機麥克風';
@@ -49,7 +51,7 @@ function sharedStage(){
     c?.fill?.forEach(([,v],i)=>el.children[i].style.setProperty('--fill',v+'%'));
   }
   function close(){
-    closed=true;muted();video.pause();video.srcObject=null;
+    closed=true;muted();$('chatLog').replaceChildren();video.pause();video.srcObject=null;
     scene.classList.remove('large');
     if(document.fullscreenElement===scene)document.exitFullscreen();
     for(const id of ['lyric','following','now','artist','who'])$(id).textContent='';

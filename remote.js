@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const roomId=new URLSearchParams(location.search).get('room');
 const secret=location.hash.slice(1);
-let shared,home,connection,peer,me,room,microphone,tab='browse',lastRows='';
+let automatic,shared,home,connection,peer,me,room,microphone,tab='browse',lastRows='';
 const notice=text=>$('status').textContent=text;
 function send(op,extra={}){
   if(!connection || ![1,'open'].includes(connection.readyState))return notice('連線已中斷，請重新加入');
@@ -75,10 +75,12 @@ function receive(event){
     if(!msg.last)return;
     msg=JSON.parse(parts);parts='';
   }
+  if(msg.type==='ended'&&automatic){automatic.stop();disconnected();return;}
+  if(msg.type==='chat'&&shared){chatLine(msg.name,msg.text);return;}
   if(msg.type==='stage'){shared?.show(msg);return;}
   if(home)return home.receive(msg);
   if(msg.type==='error'){notice(msg.message);lastRows='';}
-  if(msg.type==='hello'){me=msg;lastRows='';notice('已連線 · 共 '+me.songs.length+' 首');}
+  if(msg.type==='hello'){$('apply').hidden=true;me=msg;lastRows='';notice('已連線 · 共 '+me.songs.length+' 首');}
   if(msg.type==='state'){
     const added=[msg.current,...msg.queue].find(x=>x && x.owner===me?.user &&
       ![room?.current,...(room?.queue||[])].some(old=>old?.entry===x.entry));
@@ -93,7 +95,7 @@ function disconnected(){
   $('room').hidden=$('createHome').hidden=true;
   $('rows').replaceChildren();
   me=room=null;parts=lastRows='';
-  peer?.close();
+  peer?.close();$('track').srcObject=null;
   microphone?.getTracks().forEach(track=>track.stop());
   notice('連線已結束，請重新取得邀請。');
 }
@@ -134,7 +136,21 @@ if(roomId && secret){
     document.querySelector('#pair h1').textContent='在家獨唱 · 私人邀請';
     $('role').textContent='獨立包廂';
   }
-  $('pair').hidden=false;
+  const quickInvite=new URLSearchParams(location.search).has('join');
+  if(quickInvite){
+    $('role').textContent='線上歡唱';
+    $('apply').hidden=false;
+    $('applyForm').onsubmit=async e=>{
+      e.preventDefault();
+      const nick=$('nick').value.trim();
+      if(!nick)return;
+      $('applyButton').disabled=true;
+      notice('正在連接私人包廂…');
+      try{automatic=await autoJoin(nick);}
+      catch{notice('無法啟用自動連線，請檢查邀請並使用新版瀏覽器');$('applyButton').disabled=false;}
+    };
+  }
+  $('pair').hidden=quickInvite;
   $('accept').disabled=!secret;
   notice(secret?'收到私人邀請':'請使用房主提供的邀請連結');
   $('accept').onclick=async()=>{

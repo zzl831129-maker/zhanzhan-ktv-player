@@ -3,13 +3,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' wss://broker.emqx.io:8084; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>詹詹 KTV · 手機點歌</title>
-<link rel="stylesheet" href="remote.css?v=13">
+<link rel="stylesheet" href="remote.css?v=14">
 <main>
 <header><span class="logo"></span><strong id="name">詹詹 KTV</strong><small id="role">手機點歌</small></header>
 <p id="status" role="status">正在連線…</p>
-<section id="pair" hidden>
+<section id="apply" hidden>
+  <small>線上歡唱 · V14.0</small><h1>加入私人包廂</h1>
+  <p>房主核准後才能收聽與點歌。直連會交換網路位址，請只接受可信任的邀請。</p>
+  <form id="applyForm"><label>你的暱稱<input id="nick" required maxlength="16" autocomplete="nickname"></label>
+    <button id="applyButton" class="primary">申請加入</button></form>
+</section>
+<section id="pair"  hidden>
   <h1>連接私人包廂</h1>
   <p>開啟房主傳來的完整邀請連結，再將回傳碼私下交給房主。配對會交換網路位址，請只接受信任的邀請並保持此頁開啟。</p>
   <button id="accept" class="primary">取得回傳碼</button>
@@ -17,7 +23,7 @@
   <button id="copy" hidden>複製回傳碼</button>
 </section>
   <section id="createHome" hidden>
-    <small>私人連線 · V13.0</small><h1>在家獨唱</h1>
+    <small>私人連線 · V14.0</small><h1>在家獨唱</h1>
     <p>音樂和歌詞會在這台裝置播放。你的待播清單與其他人分開，離開後不保留。</p>
     <label>包廂名稱<input id="homeName" maxlength="30" value="我的練唱室"></label>
     <button id="openHome" class="primary">開包廂並啟用聲音</button>
@@ -48,11 +54,13 @@
     </div>
     <p id="micHint" hidden>開啟麥克風後，聲音會傳到房主的播放端，房主可錄音。</p><button hidden id="mic">啟用手機麥克風</button>
   </section>
-  <div id="catalog"><nav><button id="browse" aria-pressed="true">點歌</button><button id="list" aria-pressed="false">待播</button><button id="mine" aria-pressed="false">我點的</button></nav>
+  <div id="catalog"><section id="chatBox" hidden><strong>包廂聊天</strong>
+<div id="chatLog" role="log" aria-live="polite"></div>
+<form id="chatForm" class="actions"><input id="chatText" aria-label="聊天訊息" placeholder="跟大家聊聊…" maxlength="180" required><button>送出</button></form></section><nav><button id="browse" aria-pressed="true">點歌</button><button id="list" aria-pressed="false">待播</button><button id="mine" aria-pressed="false">我點的</button></nav>
   <input type="search" id="search" placeholder="搜尋歌手或歌名" aria-label="搜尋歌手或歌名">
   <div id="rows"></div>
   <button id="refresh">更新歌庫</button></div>
 </div>
 </main>
-<script src="pair.js"></script><script src="stage.js"></script><script src="pitch.js?v=13"></script><script src="home.js?v=13"></script><script src="live.js?v=13"></script><script src="remote.js?v=13"></script>
+<script src="pair.js"></script><script src="stage.js"></script><script src="pitch.js?v=14"></script><script src="home.js?v=14"></script><script src="live.js?v=14"></script><script src="mqtt.min.js"></script><script src="signal.js?v=14"></script><script src="join.js?v=14"></script><script src="remote.js?v=14"></script>
 </html>
