@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const roomId=new URLSearchParams(location.search).get('room');
 const secret=location.hash.slice(1);
-let home,connection,peer,me,room,microphone,tab='browse',lastRows='';
+let shared,home,connection,peer,me,room,microphone,tab='browse',lastRows='';
 const notice=text=>$('status').textContent=text;
 function send(op,extra={}){
   if(!connection || ![1,'open'].includes(connection.readyState))return notice('連線已中斷，請重新加入');
@@ -12,7 +12,7 @@ function send(op,extra={}){
 function render(){
   if(!room || !me)return;
   $('name').textContent=room.name;
-  $('role').textContent=home?'在家獨唱':me.role==='host'?'房主遙控':'訪客點歌';
+  $('role').textContent=shared?'線上歡唱':home?'在家獨唱':me.role==='host'?'房主遙控':'訪客點歌';
   $('pair').hidden=true;
   $('room').hidden=false;
   $('live').textContent=!room.online?'等待電視端連線':room.playing?'演唱中':'等待播放';
@@ -75,6 +75,7 @@ function receive(event){
     if(!msg.last)return;
     msg=JSON.parse(parts);parts='';
   }
+  if(msg.type==='stage'){shared?.show(msg);return;}
   if(home)return home.receive(msg);
   if(msg.type==='error'){notice(msg.message);lastRows='';}
   if(msg.type==='hello'){me=msg;lastRows='';notice('已連線 · 共 '+me.songs.length+' 首');}
@@ -87,6 +88,7 @@ function receive(event){
   render();
 }
 function disconnected(){
+  shared?.close();shared=null;
   home?.close();home=null;
   $('room').hidden=$('createHome').hidden=true;
   $('rows').replaceChildren();
@@ -97,6 +99,7 @@ function disconnected(){
 }
 function bind(channel){
   connection=channel;
+  if(channel.label==='live')shared=sharedStage();
   if(channel.label==='home'){channel.binaryType='arraybuffer';home=createHome(channel);}
   channel.onmessage=receive;
   channel.onclose=disconnected;
@@ -124,7 +127,10 @@ if(roomId && secret){
   bind(socket);
   socket.onopen=()=>socket.send(JSON.stringify({token:secret}));
 }else{
-  if(new URLSearchParams(location.search).has('home')){
+  if(new URLSearchParams(location.search).has('live')){
+    document.querySelector('#pair h1').textContent='線上歡唱 · 加入包廂';
+    $('role').textContent='共用舞台';
+  }else if(new URLSearchParams(location.search).has('home')){
     document.querySelector('#pair h1').textContent='在家獨唱 · 私人邀請';
     $('role').textContent='獨立包廂';
   }
@@ -136,6 +142,11 @@ if(roomId && secret){
     try{
       notice('正在建立回傳碼…');
       peer=createPeer();
+      peer.ontrack=event=>{
+        if(event.track.kind==='audio'){
+          $('track').srcObject=new MediaStream([event.track]);
+        }
+      };
       peer.ondatachannel=event=>{
         bind(event.channel);
         $('micHint').hidden=$('mic').hidden=!peer.getSenders().some(sender=>sender.track?.kind==='audio') &&
@@ -146,7 +157,7 @@ if(roomId && secret){
         if(peer.connectionState==='failed')notice('網路無法直連，請改用私人網路邀請');
       };
       await peer.setRemoteDescription(await readPair(secret,'offer'));
-      for(const t of peer.getTransceivers())if(t.receiver.track.kind==='audio')t.direction='sendonly';
+      for(const t of peer.getTransceivers())if(t.receiver.track.kind==='audio')t.direction=t.receiver.track.muted&&!$('track').srcObject?'sendonly':'sendrecv';
       $('answer').value=await pairingCode(peer,await peer.createAnswer());
       $('answer').hidden=$('copy').hidden=false;
       notice('請將回傳碼提供給房主，等待連線');
@@ -160,11 +171,11 @@ if(roomId && secret){
       const sender=peer.getTransceivers().find(t=>t.receiver.track.kind==='audio').sender;
       if(microphone){
         microphone.getTracks().forEach(track=>track.stop());microphone=null;
-        await sender.replaceTrack(null);$('mic').textContent='啟用手機麥克風';
+        $('mic').setAttribute('aria-pressed','false');await sender.replaceTrack(null);$('mic').textContent='啟用手機麥克風';
       }else{
         microphone=await navigator.mediaDevices.getUserMedia({audio:true});
-        if(connection.readyState!=='open')throw Error();
-        await sender.replaceTrack(microphone.getAudioTracks()[0]);$('mic').textContent='關閉手機麥克風';
+        if(connection.readyState!=='open'||(shared&&!shared.canSing()))throw Error();
+        await sender.replaceTrack(microphone.getAudioTracks()[0]);if(!microphone)return;$('mic').setAttribute('aria-pressed','true');$('mic').textContent='關閉手機麥克風';
       }
     }catch{microphone?.getTracks().forEach(t=>t.stop());microphone=null;notice('麥克風無法啟用，請確認瀏覽器權限');}
   };

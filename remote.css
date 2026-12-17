@@ -72,3 +72,21 @@ main.solo{width:min(100%,1050px)}
 .solo #catalog{min-width:0}
 .solo #current input,.solo #current select{max-width:100%}
 .solo #current label{min-width:0}
+
+main.together{width:min(100%,1080px)}
+.together #room:not([hidden]){display:grid;grid-template-columns:minmax(0,1.6fr) minmax(310px,1fr);gap:18px;align-items:start}
+.together #current,.together #catalog{min-width:0}
+.together #rows{max-height:70vh;overflow:auto}
+.together nav{margin-top:0}
+#who{color:var(--mint);flex:2}
+#exitLive{float:right;margin:6px 0 6px 8px;background:transparent}
+#stageControls{margin:12px 0}
+.together #mic{width:100%}
+.together #micHint{margin-top:14px}
+@media(max-width:760px){
+ .together #room:not([hidden]){display:block}
+ .together #current{padding:12px}
+ .together nav{margin-top:16px}
+ main.together{padding:12px}
+ .together #rows{max-height:none}
+}

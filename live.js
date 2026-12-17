@@ -1,0 +1,58 @@
+'use strict';
+function sharedStage(){
+  const video=$('track'),scene=$('scene');
+  let allowed=false,previous,closed=false;
+  document.querySelector('main').classList.add('together');
+  $('homeStage').hidden=$('stageControls').hidden=false;
+  $('leaveHome').hidden=true;
+  $('micHint').textContent='請戴耳機。開麥後房主與線上唱友會聽到你的歌聲，房主可以錄音。合唱時換歌不會關麥，唱完請手動關閉。';
+  $('mic').disabled=true;
+  const stage=createKtvStage(video,$('theme'));
+  $('listen').onclick=async()=>{
+    try{
+      await video.play();
+      $('listen').hidden=true;
+    }catch{notice('請確認連線，重新按下收聽');}
+  };
+  video.onplaying=()=>$('listen').hidden=true;
+  video.onpause=()=>{if(!closed)$('listen').hidden=false;};
+  $('listenVolume').oninput=()=>video.volume=Number($('listenVolume').value)/100;
+  $('expand').onclick=async()=>{
+    if(document.fullscreenElement)return document.exitFullscreen();
+    try{await scene.requestFullscreen();}catch{scene.classList.toggle('large');}
+  };
+  $('exitLive').onclick=()=>{connection.close();disconnected();};
+  function muted(){
+    microphone?.getTracks().forEach(t=>t.stop());microphone=null;
+    $('mic').textContent='啟用手機麥克風';
+    $('mic').setAttribute('aria-pressed','false');
+  }
+  function show(msg){
+    if(closed)return;
+    allowed=msg.allowed;
+    if(!allowed&&microphone)muted();
+    $('mic').disabled=!allowed;
+    $('who').textContent=msg.you+' · '+(msg.chorus?'全員合唱':allowed?'輪到你主唱':msg.lead+' 主唱');
+    $('transfer').textContent=msg.count+' 位在線 · '+(msg.running?'演唱中':'等待播放');
+    $('elapsed').textContent=Math.floor(msg.time/60)+':'+String(Math.floor(msg.time%60)).padStart(2,'0');
+    const c=msg.caption;
+    const el=$('lyric');
+    const key=JSON.stringify([msg.entry,c?.text,c?.fill?.length,c?.next]);
+    if(previous!==key){
+      previous=key;
+      el.textContent=c?.text||(msg.entry?'♪':'等待點歌');
+      if(c?.fill)el.replaceChildren(...c.fill.map(([text])=>{
+        const span=document.createElement('span');span.textContent=text;return span;
+      }));
+      $('following').textContent=c?.next||'';
+    }
+    c?.fill?.forEach(([,v],i)=>el.children[i].style.setProperty('--fill',v+'%'));
+  }
+  function close(){
+    closed=true;muted();video.pause();video.srcObject=null;
+    scene.classList.remove('large');
+    if(document.fullscreenElement===scene)document.exitFullscreen();
+    for(const id of ['lyric','following','now','artist','who'])$(id).textContent='';
+  }
+  return {show,close,canSing:()=>allowed&&!closed};
+}

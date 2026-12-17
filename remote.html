@@ -5,7 +5,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>詹詹 KTV · 手機點歌</title>
-<link rel="stylesheet" href="remote.css?v=12">
+<link rel="stylesheet" href="remote.css?v=13">
 <main>
 <header><span class="logo"></span><strong id="name">詹詹 KTV</strong><small id="role">手機點歌</small></header>
 <p id="status" role="status">正在連線…</p>
@@ -17,7 +17,7 @@
   <button id="copy" hidden>複製回傳碼</button>
 </section>
   <section id="createHome" hidden>
-    <small>私人連線 · V12.0</small><h1>在家獨唱</h1>
+    <small>私人連線 · V13.0</small><h1>在家獨唱</h1>
     <p>音樂和歌詞會在這台裝置播放。你的待播清單與其他人分開，離開後不保留。</p>
     <label>包廂名稱<input id="homeName" maxlength="30" value="我的練唱室"></label>
     <button id="openHome" class="primary">開包廂並啟用聲音</button>
@@ -32,6 +32,11 @@
       </div>
       <div class="actions"><small id="elapsed"></small><small id="transfer"></small><button id="retry" hidden>重試</button></div>
       <label>舞台背景<select id="theme"></select></label><button id="leaveHome">離開包廂</button>
+    </div>
+    <div id="stageControls" hidden>
+      <div class="actions"><strong id="who">等待主唱</strong><button id="listen" class="primary">開始收聽</button></div>
+      <label>收聽音量<input type="range" min="0" max="100" value="100" id="listenVolume"></label>
+      <button id="exitLive">離開歡唱</button>
     </div>
     <div id="host" hidden>
       <input type="range" id="seek" aria-label="進度" min="0" max="100">
@@ -49,5 +54,5 @@
   <button id="refresh">更新歌庫</button></div>
 </div>
 </main>
-<script src="pair.js"></script><script src="stage.js"></script><script src="pitch.js?v=12"></script><script src="home.js?v=12"></script><script src="remote.js?v=12"></script>
+<script src="pair.js"></script><script src="stage.js"></script><script src="pitch.js?v=13"></script><script src="home.js?v=13"></script><script src="live.js?v=13"></script><script src="remote.js?v=13"></script>
 </html>
