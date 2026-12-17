@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const roomId=new URLSearchParams(location.search).get('room');
 const secret=location.hash.slice(1);
-let automatic,shared,home,connection,peer,me,room,microphone,tab='browse',lastRows='';
+let resumeCache,automatic,shared,home,connection,peer,me,room,microphone,tab='browse',lastRows='';
 const notice=text=>$('status').textContent=text;
 function send(op,extra={}){
   if(!connection || ![1,'open'].includes(connection.readyState))return notice('連線已中斷，請重新加入');
@@ -75,6 +75,7 @@ function receive(event){
     if(!msg.last)return;
     msg=JSON.parse(parts);parts='';
   }
+  if(msg.type==='resumeGrant'&&shared){resumeCache?.save(msg);return;}
   if(msg.type==='ended'&&automatic){automatic.stop();disconnected();return;}
   if(msg.type==='chat'&&shared){chatLine(msg.name,msg.text);return;}
   if(msg.type==='stage'){shared?.show(msg);return;}
@@ -139,16 +140,22 @@ if(roomId && secret){
   const quickInvite=new URLSearchParams(location.search).has('join');
   if(quickInvite){
     $('role').textContent='線上歡唱';
-    $('apply').hidden=false;
-    $('applyForm').onsubmit=async e=>{
+    async function joinApproved(nick){
+      $('applyButton').disabled=true;
+      notice(nick?'正在申請加入…':'正在恢復已核准的連線…');
+      try{automatic=await autoJoin(nick,resumeCache);}
+      catch{notice('無法啟用自動連線，請檢查邀請並使用新版瀏覽器');$('apply').hidden=false;$('applyButton').disabled=false;}
+    }
+    $('applyForm').onsubmit=e=>{
       e.preventDefault();
       const nick=$('nick').value.trim();
-      if(!nick)return;
-      $('applyButton').disabled=true;
-      notice('正在連接私人包廂…');
-      try{automatic=await autoJoin(nick);}
-      catch{notice('無法啟用自動連線，請檢查邀請並使用新版瀏覽器');$('applyButton').disabled=false;}
+      if(nick&&!$('applyButton').disabled)joinApproved(nick);
     };
+    roomResume(secret).catch(()=>null).then(cache=>{
+      resumeCache=cache;
+      if(cache?.saved)joinApproved('');
+      else $('apply').hidden=false;
+    });
   }
   $('pair').hidden=quickInvite;
   $('accept').disabled=!secret;
