@@ -44,7 +44,7 @@
       <label>收聽音量<input type="range" min="0" max="100" value="100" id="listenVolume"></label>
       <button id="exitLive">離開歡唱</button>
     </div>
-    <div id="host" hidden>
+    <p id="ytNotice" hidden>僅在主機使用 YouTube 嵌入播放。YouTube 影片無法調整升降調、導唱或去人聲。</p><div id="host" hidden>
       <input type="range" id="seek" aria-label="進度" min="0" max="100">
       <div class="actions"><button id="toggle" class="primary">播放</button><button id="restart">重唱</button><button id="skip">下一首</button></div>
       <div class="actions"><label id="modeLabel">演唱模式<select id="mode"><option value="music">伴奏</option><option value="original">原唱</option><option value="guide">導唱</option><option value="vocal">清唱</option></select></label>
@@ -56,11 +56,17 @@
   </section>
   <div id="catalog"><section id="chatBox" hidden><strong>包廂聊天</strong>
 <div id="chatLog" role="log" aria-live="polite"></div>
-<form id="chatForm" class="actions"><input id="chatText" aria-label="聊天訊息" placeholder="跟大家聊聊…" maxlength="180" required><button>送出</button></form></section><nav><button id="browse" aria-pressed="true">點歌</button><button id="list" aria-pressed="false">待播</button><button id="mine" aria-pressed="false">我點的</button></nav>
+<form id="chatForm" class="actions"><input id="chatText" aria-label="聊天訊息" placeholder="跟大家聊聊…" maxlength="180" required><button>送出</button></form></section><nav><button id="browse" aria-pressed="true">點歌</button><button id="youtube" aria-pressed="false" hidden>YouTube</button><button id="list" aria-pressed="false">待播</button><button id="mine" aria-pressed="false">我點的</button></nav>
+  <form id="ytForm" hidden>
+    <p>由主機使用 YouTube 嵌入播放，朋友端不接收影片或伴奏。可能包含廣告並使用網路流量。</p>
+    <input id="ytLink" type="text" inputmode="url" autocomplete="off" maxlength="2048" aria-label="YouTube 影片連結" placeholder="貼上 YouTube 影片連結" required>
+    <button class="primary">加入待播</button>
+    <p><a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer">YouTube 條款</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google 隱私權政策</a></p>
+  </form>
   <input type="search" id="search" placeholder="搜尋歌手或歌名" aria-label="搜尋歌手或歌名">
   <div id="rows"></div>
   <button id="refresh">更新歌庫</button></div>
 </div>
 </main>
-<script src="pair.js"></script><script src="stage.js"></script><script src="pitch.js?v=14"></script><script src="home.js?v=14"></script><script src="live.js?v=14"></script><script src="mqtt.min.js"></script><script src="signal.js?v=14"></script><script src="join.js?v=14-resume"></script><script src="remote.js?v=14-resume"></script>
+<script src="pair.js"></script><script src="stage.js"></script><script src="pitch.js?v=14"></script><script src="home.js?v=14"></script><script src="live.js?v=14"></script><script src="mqtt.min.js"></script><script src="signal.js?v=14"></script><script src="join.js?v=14-resume"></script><script src="youtube.js?v=1"></script><script src="remote.js?v=14-yt1"></script>
 </html>

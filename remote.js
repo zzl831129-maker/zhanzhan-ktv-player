@@ -16,6 +16,10 @@ function render(){
   $('pair').hidden=true;
   $('room').hidden=false;
   $('live').textContent=!room.online?'等待電視端連線':room.playing?'演唱中':'等待播放';
+  const yt=room.current?.source==='youtube';
+  $('youtube').hidden=!!home||!me.youtube;
+  $('ytNotice').hidden=!yt;
+  for(const id of ['mode','guide','key','seek'])$(id).disabled=yt;
   $('now').textContent=room.current?.title||'選一首歌，開始唱';
   $('artist').textContent=room.current?.artist||'';
   $('list').textContent='待播 '+room.queue.length;
@@ -32,6 +36,7 @@ function render(){
   lastRows=signature;
   const rows=$('rows');
   rows.replaceChildren();
+  if(tab==='youtube')return;
   const ranks=new Map(room.queue.map((item,i)=>[item.id,i+1]));
   const list=tab==='browse'?me.songs.filter(song=>(song.title+' '+song.artist).toLowerCase().includes(query)):
     room.queue.filter(song=>tab==='list'||song.owner===me.user);
@@ -40,9 +45,9 @@ function render(){
     const row=document.createElement('div');
     row.className='row';
     const info=document.createElement('div'),title=document.createElement('strong'),artist=document.createElement('small');
-    const rank=ranks.get(song.id);
+    const rank=tab==='browse'?ranks.get(song.id):room.queue.indexOf(song)+1;
     title.textContent=(tab==='browse'?'':rank+'　')+song.title;
-    artist.textContent=song.artist+(home&&song.direct?' · 原檔音訊':'');
+    artist.textContent=(tab==='browse'||home||song.source==='youtube'?'':'本機 · ')+song.artist+(home&&song.direct?' · 原檔音訊':'');
     info.append(title,artist);row.append(info);
     function action(text,op){
       const button=document.createElement('button');
@@ -117,9 +122,12 @@ $('restart').onclick=()=>send('restart');
 $('skip').onclick=()=>send('skip');
 $('refresh').onclick=()=>send('refresh');
 $('search').oninput=render;
-for(const key of ['browse','list','mine'])$(key).onclick=()=>{
+enableYoutubeForm(id=>send('youtube',{id}),notice);
+for(const key of ['browse','youtube','list','mine'])$(key).onclick=()=>{
   tab=key;
   for(const button of document.querySelectorAll('nav button'))button.setAttribute('aria-pressed',String(key===button.id));
+  $('ytForm').hidden=tab!=='youtube';
+  $('refresh').hidden=tab==='youtube';
   $('search').hidden=tab!=='browse';
   $('rows').classList.remove('enter');
   requestAnimationFrame(()=>$('rows').classList.add('enter'));
