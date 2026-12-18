@@ -164,21 +164,25 @@ function followStage(channel){
 
 // The official API exposes buffering, but no reliable ad boundary.
 function followYoutube(clock,post){
-  let retriedEntry;
+  let launch=0,launchTimer;
+  let retries=0,lastFault=0,retryAt=0,settleUntil=0;
   let msg,player,enabled=false,ready=false,waiting='',ad=false,changedAt=0,lastSeek,requested,broken=false;
   const status=$('ytState'),box=$('ytPlayer');
   function wait(reason,text){
     status.textContent=text;
     if(reason!==waiting){waiting=reason;post({op:'wait15',entry:msg?.entry,text:reason});}
   }
-  function destroy(){
+  function destroy(retrying=false){
+    clearTimeout(launchTimer);launch=0;
+    if(!retrying){retries=lastFault=retryAt=0;}
+    changedAt=settleUntil=0;
     const old=player;
     player=null;ready=false;broken=false;ad=false;lastSeek=requested=undefined;waiting='';
     old?.destroy();box.replaceChildren();
     $('ytAd').textContent='我在看廣告';
   }
   function mount(){
-    if(!msg?.videoId||player||!enabled||broken||document.hidden)return;
+    if(!msg?.videoId||player||!enabled||broken||document.hidden||performance.now()<retryAt||msg.holding)return;
     if(!window.YT?.Player){
       if($('youtubeApi'))return;
       window.onYouTubeIframeAPIReady=mount;
@@ -197,7 +201,7 @@ function followYoutube(clock,post){
         onReady(e){if(valid(e)){ready=true;player.setVolume(Number($('listenVolume').value));
           if(msg.running&&msg.time>1.8){
             player.seekTo(msg.time+Math.max(0,clock.now()-msg.stamp)/1000,true);
-            changedAt=performance.now();
+            changedAt=performance.now();settleUntil=changedAt+600;
           }
           align();}},
         onStateChange(e){
@@ -209,9 +213,11 @@ function followYoutube(clock,post){
         onAutoplayBlocked(){if(player)wait('待啟用','請按影片中的播放鍵');},
         onError(e){
           if(!valid(e))return;
-          if(e.data===5&&retriedEntry!==msg.entry){
-            retriedEntry=msg.entry;
-            destroy();
+          if(performance.now()-lastFault>90000)retries=0;
+          if(e.data===5&&retries<2&&!ad){
+            lastFault=performance.now();
+            retryAt=lastFault+[900,3200][retries++];
+            destroy(true);
             wait('緩衝','YouTube 播放錯誤，正在重新連線…');
             return;
           }
@@ -222,33 +228,49 @@ function followYoutube(clock,post){
   }
   function align(){
     if(!ready||ad||broken||document.hidden||!msg.videoId)return;
-    if(requested!==msg.running){
-      requested=msg.running;
+    if(msg.youtubeStart&&!msg.running&&!msg.holding){
+      if(launch!==msg.youtubeStart){
+        clearTimeout(launchTimer);
+        launch=msg.youtubeStart;
+        launchTimer=setTimeout(()=>{
+          if(!document.hidden&&ready&&!broken&&!ad&&launch===msg.youtubeStart){
+            requested=true;player.playVideo();
+          }
+        },Math.max(0,launch-clock.now()));
+      }
+      return;
+    }
+    if(launch){clearTimeout(launchTimer);launch=0;}
+    const running=msg.running&&!msg.holding&&clock.now()-msg.stamp<850;
+    if(requested!==running){
+      requested=running;
       if(requested)player.playVideo();else player.pauseVideo();
     }
     const state=player.getPlayerState();
-    if(state!==1&&state!==2)return;
-    const target=msg.time+(msg.running?Math.max(0,clock.now()-msg.stamp)/1000:0);
+    if(!running||state!==1||performance.now()<settleUntil)return;
+    const speed=msg.speed||1;
+    const target=msg.time+speed*Math.max(0,clock.now()-msg.stamp)/1000;
     const diff=target-player.getCurrentTime(),now=performance.now();
     const jumped=lastSeek!==undefined&&lastSeek!==msg.seek;
     lastSeek=msg.seek;
     // A repeated seek may land on the preceding keyframe. Reserve seeks for
     // transport changes and large gaps. Use only rates offered by this video.
-    if(msg.running&&(jumped||Math.abs(diff)>1.8)&&now-changedAt>1800){
-      player.seekTo(target,true);changedAt=now;return;
+    if(jumped||(Math.abs(diff)>1.8&&now-changedAt>1800)){
+      player.seekTo(target,true);changedAt=now;settleUntil=now+600;return;
     }
-    if(!msg.running||state!==1||now-changedAt<280)return;
-    const rates=player.getAvailablePlaybackRates().filter(r=>r>=.5&&r<=1.5);
+
+    const rates=player.getAvailablePlaybackRates().filter(r=>Math.abs(r-speed)<=.5);
     const current=player.getPlaybackRate();
-    const error=diff-(current-1)*.1;
-    const rate=Math.abs(error)>.048?rates.filter(r=>(r-1)*error>0)
-      .sort((a,b)=>(Math.abs(error)>.4?-1:1)*(Math.abs(1-a)-Math.abs(1-b)))[0]||1:1;
+    const error=diff-(current-speed)*.09;
+    const rate=Math.abs(error)>.032?rates.filter(r=>(r-speed)*error>0)
+      .sort((a,b)=>(Math.abs(error)>.4?-1:1)*(Math.abs(speed-a)-Math.abs(speed-b)))[0]||speed:speed;
     if(current!==rate)player.setPlaybackRate(rate);
   }
   $('ytEnable').onclick=()=>{
     if(ad)return;
     enabled=true;
     if(broken)destroy();
+    retryAt=0;
     $('ytEnable').textContent='重新同步';
     lastSeek=requested=undefined;mount();align();
   };
