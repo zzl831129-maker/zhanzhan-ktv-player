@@ -1,6 +1,7 @@
 'use strict';
 function sharedStage(channel){
   const sync=followStage(channel);
+  const panel=partyPanel16(false,(action,value,revision)=>send('club16',{action,value,revision}));
   const video=$('track'),scene=$('scene');
   let allowed=false,previous,closed=false;
   document.querySelector('main').classList.add('together');
@@ -75,11 +76,11 @@ function sharedStage(channel){
     c?.fill?.forEach(([,v],i)=>el.children[i].style.setProperty('--fill',v+'%'));
   }
   function close(){
-    $('voice153').hidden=true;$('boost153').value=125;$('gain153').textContent='125%';
+    panel.close();$('voice153').hidden=true;$('boost153').value=125;$('gain153').textContent='125%';
     $('recover154').onclick=null;clearInterval(repaint);sync.close();closed=true;muted();$('chatLog').replaceChildren();video.pause();video.srcObject=null;
     scene.classList.remove('large');
     if(document.fullscreenElement===scene)document.exitFullscreen();
     for(const id of ['lyric','following','now','artist','who'])$(id).textContent='';
   }
-  return {sync,show,close,canSing:()=>allowed&&!closed};
+  return {sync,show,close,panel,canSing:()=>allowed&&!closed};
 }

@@ -1,0 +1,47 @@
+#club16{position:relative;grid-column:1/-1;min-width:0;margin:12px 0;padding:16px;background:radial-gradient(ellipse at top right,#22435a,transparent 65%),#101f33;border:1px solid #39556c;border-radius:20px;box-shadow:0 10px 35px #02071030;color:#f2f7ff;overflow-wrap:anywhere}
+#club16 [hidden],#club16[hidden]{display:none!important}
+#club16 button{touch-action:manipulation;transition:transform .2s cubic-bezier(.16,.88,.31,1.55),background .2s}
+#club16 button:active:not(:disabled){transform:scale(.93)}
+.c16-title,.c16-members,.c16-play,.c16-reactions,.c16-voice,.c16-tabs,.c16-menu,.c16-icons,.c16-cards{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.c16-title strong{font-size:20px;letter-spacing:1px}
+.c16-title button{margin-left:auto;font-size:13px;padding:5px 10px;min-height:36px}
+.c16-members{gap:14px;margin:12px 0;align-items:start}
+.c16-person{text-align:center;max-width:100px}
+.c16-person span{display:grid;place-items:center;margin:auto;width:46px;height:46px;font-size:26px;border:2px solid #73d7c7;border-radius:50%;background:#244260;box-shadow:inset 0 0 12px #90e8fb33;animation:c16-pop .38s both}
+.c16-person small{display:block;font-size:12px;margin-top:4px}
+.c16-tabs{background:#061727;padding:4px;border-radius:14px;gap:2px}
+.c16-tabs button,.c16-voice button,.c16-feature{flex:1;min-width:0;padding:6px 3px}
+.c16-tabs button:not([aria-pressed=true]){background:transparent;border-color:transparent}
+.c16-pane{margin:12px 0}
+.c16-pane>div{animation:c16-enter .18s ease-out}
+#club16 .c16-feature{border-color:#365e75;background:linear-gradient(130deg,#214d57,#1d3549);min-height:62px;color:#abffeb}
+#club16 .c16-feature+button{color:#ffe5b6;background:linear-gradient(130deg,#483d57,#26344c)}
+.c16-voice,.c16-play{margin-top:10px}
+.c16-voice button{background:#1c374b}
+.c16-play button{flex:auto}
+.c16-felt{padding:12px;border-radius:16px;background:radial-gradient(ellipse at center,#1c5b54,#103937);border:1px solid #46887c}
+.c16-seats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}
+.c16-seats>div{padding:6px;background:#09282c80;border-radius:9px;font-size:12px}
+.c16-seats small{display:block;font-size:12px}
+.c16-seats .hot{box-shadow:inset 0 0 0 1px #ffdc9e;color:#ffe4ae}
+.c16-cards{gap:4px;justify-content:center;margin:10px 0}
+.c16-hand{padding-top:9px;gap:10px 4px}
+#club16 .c16-card{display:inline-grid;place-items:center;min-height:50px;width:38px;max-width:100%;padding:0;border-radius:6px;background:#fffaf0;color:#0f2746;font:800 18px/1 system-ui;box-shadow:0 3px #c8c8bd;border:0;animation:c16-enter .18s ease-out;opacity:1}
+#club16 .c16-card.tile{font-size:15px;box-shadow:0 4px #4aa895}
+#club16 .c16-card.red{color:#c73548}
+#club16 .c16-card.green{color:#006c62}
+#club16 .c16-card.drawn{outline:2px solid #ffd48e}
+#club16 .c16-card[aria-pressed=true]{transform:translateY(-8px);background:#b8fff3;outline:2px solid #5acdbb}
+.c16-turn{color:#ffdf9e;font-weight:700}
+.c16-reactions button,#club16 .c16-icons button{flex:1;min-width:34px;font-size:21px;padding:3px;background:#0a192c80}
+.c16-icons,.c16-error:not(:empty){display:flex;margin:10px 0;color:#ffdcaa}
+.c16-float{position:absolute;right:12px;bottom:105px;pointer-events:none;max-width:85%;z-index:1}
+.c16-float span{display:block;background:#102238f5;border:1px solid #76c6bc;padding:6px 12px;border-radius:18px;animation:c16-fly 2.35s both}
+#club16 details{margin:12px 0;font-size:13px;color:#cbe5ed}
+#club16 summary{cursor:pointer}
+@keyframes c16-enter{from{opacity:.84;translate:0 3px}}
+@keyframes c16-pop{from{opacity:0;transform:scale(.72)}70%{transform:scale(1.08)}}
+@keyframes c16-fly{0%{opacity:0;transform:translateY(6px) scale(.82)}16%,68%{opacity:1}100%{opacity:0;transform:translateY(-56px)}}
+@media(min-width:800px){#club16{padding:18px 22px}.c16-hand{max-width:860px;margin:14px auto}.c16-pane,.c16-tabs,.c16-members,.c16-title,.c16-voice,.c16-reactions,.c16-icons{max-width:940px;margin-inline:auto}.c16-seats>div{font-size:15px}.c16-members{margin-block:8px}.c16-reactions{gap:12px}}
+@media(max-width:480px){#club16{padding:11px}.c16-title strong{font-size:17px}.c16-seats{grid-template-columns:1fr 1fr}.c16-reactions{gap:4px}#club16 .c16-card{width:36px}.c16-tabs button{font-size:14px}}
+@media(prefers-reduced-motion:reduce){#club16 *{animation:none!important;transition:none!important}}

@@ -4,14 +4,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com; style-src 'self'; connect-src 'self' wss://broker.emqx.io:8084; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
-<title>詹詹 KTV · 手機點歌</title>
-<link rel="stylesheet" href="remote.css?v=15.4">
+<title>詹詹 KTV · 私人聚會</title>
+<link rel="stylesheet" href="remote.css?v=16.0">
+<link rel="stylesheet" href="club16.css?v=16.0">
 <main>
 <header><span class="logo"></span><strong id="name">詹詹 KTV</strong><small id="role">手機點歌</small></header>
 <p id="status" role="status">正在連線…</p>
 <section id="apply" hidden>
-  <small>線上歡唱 · V14.0</small><h1>加入私人包廂</h1>
-  <p>房主核准後才能收聽與點歌。直連會交換網路位址，請只接受可信任的邀請。</p>
+  <small>私人聚會 · V16.0</small><h1>加入私人包廂</h1>
+  <p>核准後可聊天、語音、打牌和點歌。直連會交換網路位址，請只接受可信任的邀請。</p>
   <form id="applyForm"><label>你的暱稱<input id="nick" required maxlength="16" autocomplete="nickname"></label>
     <button id="applyButton" class="primary">申請加入</button></form>
 </section>
@@ -29,6 +30,7 @@
     <button id="openHome" class="primary">開包廂並啟用聲音</button>
   </section>
 <div id="room" hidden>
+  <section id="club16" hidden></section>
   <section id="current"><small id="live">演唱中</small><h1 id="now"></h1><p id="artist"></p>
     <div id="homeStage" hidden>
       <div id="scene">
@@ -45,7 +47,7 @@
       <small id="syncState" role="status"></small>
       <small id="syncMetrics"></small>
       <div id="local152" hidden>
-        <label>本機播放 · V15.4<select id="mode152">
+        <label>本機播放 · V16.0<select id="mode152">
           <option value="smooth">流暢優先（正常速度）</option>
           <option value="off">關閉自動校正</option>
           <option value="tight">精準同步（可微調速度）</option>
@@ -96,5 +98,5 @@
   <button id="refresh">更新歌庫</button></div>
 </div>
 </main>
-<script src="pair.js"></script><script src="stage.js"></script><script src="pitch.js?v=14"></script><script src="home.js?v=14"></script><script src="sync.js?v=15.4"></script><script src="live.js?v=15.4"></script><script src="mqtt.min.js"></script><script src="signal.js?v=14"></script><script src="join.js?v=14-resume"></script><script src="youtube.js?v=1"></script><script src="remote.js?v=15.4"></script>
+<script src="pair.js"></script><script src="stage.js"></script><script src="pitch.js?v=14"></script><script src="home.js?v=14"></script><script src="sync.js?v=16.0"></script><script src="club16.js?v=16.0"></script><script src="live.js?v=16.0"></script><script src="mqtt.min.js"></script><script src="signal.js?v=14"></script><script src="join.js?v=14-resume"></script><script src="youtube.js?v=1"></script><script src="remote.js?v=16.0"></script>
 </html>

@@ -82,6 +82,7 @@ function receive(event){
     if(!msg.last)return;
     msg=JSON.parse(parts);parts='';
   }
+  if(msg.type==='club16'){shared?.panel.show(msg);return;}
   if(shared?.sync.receive(msg))return;
   if(msg.type==='resumeGrant'&&shared){resumeCache?.save(msg);return;}
   if(msg.type==='ended'&&automatic){automatic.stop();disconnected();return;}
