@@ -1,0 +1,281 @@
+'use strict';
+// All stamps are monotonic milliseconds, never wall clock readings.
+function sharedClock(){
+  const samples=[];
+  let offset=0;
+  return {
+    add(t,a,b,end){
+      const delay=end-t-(b-a);
+      if(![t,a,b,end].every(Number.isFinite)||delay<0||delay>2000)return;
+      samples.push({delay,delta:((a-t)+(b-end))/2});
+      if(samples.length>17)samples.shift();
+      const best=[...samples].sort((x,y)=>x.delay-y.delay).slice(0,7).map(s=>s.delta).sort((x,y)=>x-y);
+      offset=best[Math.floor(best.length/2)];
+    },
+    now:()=>performance.now()+offset,
+    get count(){return samples.length;},
+    get offset(){return offset;}
+  };
+}
+// Use one low-latency audio graph per element, including after automatic reconnect.
+const outputs=new WeakMap();
+function accompanimentOutput(audio){
+  if(!outputs.has(audio)){
+    const ctx=new AudioContext({latencyHint:'interactive'});
+    const source=ctx.createMediaElementSource(audio);
+    source.connect(ctx.destination);
+    outputs.set(audio,source);
+  }
+  return outputs.get(audio);
+}
+function followStage(channel){
+  const clock=sharedClock(),assets=new Map(),audio=$('syncAudio');
+  const yt=followYoutube(clock,post);
+  const context=accompanimentOutput(audio).context;
+  context.resume().catch(()=>{});
+  function checkSound(){
+    if(context.state!=='running'&&playing&&!closed)$('listen').hidden=false;
+  }
+  context.onstatechange=checkSound;
+  let closed=false,incoming,playing,latest,started,schedule,seek,blocked=false,lastPacket=0;
+  function post(data){
+    if(!closed&&channel.readyState==='open')channel.send(JSON.stringify(data));
+  }
+  function ping(){
+    if(closed)return;
+    post({op:'ping15',t:performance.now()});
+    timer=setTimeout(ping,clock.count<7?100:3000);
+  }
+  let timer=setTimeout(ping,0);
+  function stop(){
+    clearTimeout(schedule);schedule=0;started=false;playing=null;
+    audio.pause();audio.removeAttribute('src');audio.load();audio.playbackRate=1;
+  }
+  function trim(keep){
+    for(const [key,item] of assets)if(!keep.includes(key)){
+      if(item===playing)stop();
+      if(item.url)URL.revokeObjectURL(item.url);
+      assets.delete(key);
+      if(incoming===item)incoming=null;
+    }
+  }
+  function receive(msg){
+    if(msg.type==='pong15'){
+      clock.add(msg.t,msg.at,msg.out,performance.now());return true;
+    }
+    const {entry}=msg;
+    if(msg.type==='asset'){
+      if(msg.size>128*1024*1024||msg.size<256||!Number.isSafeInteger(msg.size))return true;
+      incoming={entry,bytes:[],size:msg.size,got:0,meta:''};
+      assets.set(entry,incoming);
+    }else if(msg.type==='lines'){
+      if(incoming?.entry===entry&&incoming.meta.length<4000000)incoming.meta+=msg.part;
+    }else if(msg.type==='complete'){
+      const item=incoming;incoming=null;
+      let ok=false;
+      if(item&&item.entry===entry&&item.got===item.size){
+        try{
+          item.data=JSON.parse(item.meta);
+          item.url=URL.createObjectURL(new Blob(item.bytes,{type:'audio/mpeg'}));
+          item.bytes=[];item.meta='';ok=true;
+        }catch{}
+      }
+      post({op:'loaded',entry,ok});
+    }else if(msg.type==='fallback'){
+      assets.set(entry,{fallback:true});
+    }else return false;
+    return true;
+  }
+  function bytes(block){
+    if(!incoming||!(block instanceof ArrayBuffer)||incoming.got+block.byteLength>incoming.size)return;
+    incoming.bytes.push(block);incoming.got+=block.byteLength;
+  }
+  function play(){
+    if(blocked||!audio.paused||!playing||closed)return;
+    checkSound();audio.play().catch(e=>{
+      if(e.name!=='AbortError'&&playing&&!closed){blocked=true;$('listen').hidden=false;}
+    });
+  }
+  audio.onerror=()=>{
+    if(!playing)return;
+    const entry=playing.entry;
+    URL.revokeObjectURL(playing.url);stop();assets.set(entry,{fallback:true});post({op:'loaded',entry,ok:false});
+  };
+  // The host's pipe MP3 has no Xing gapless header. Compensate encoder + decoder priming.
+  const priming=1105/44100;
+  function position(){return Math.max(0,audio.currentTime-priming);}
+  function transport(m){
+    const asset=assets.get(m.entry);
+    if(!m.localReady||!asset?.url){if(playing)stop();return;}
+    if(playing!==asset){
+      stop();playing=asset;audio.src=asset.url;audio.load();seek=null;blocked=false;
+    }
+    if(audio.readyState<1)return;
+    if(m.pending){audio.pause();return;}
+    const target=m.time+(m.running?Math.max(0,clock.now()-m.stamp)/1000:0);
+    const error=target-position();
+    if(seek!==m.seek||!started||Math.abs(error)>.55||(!m.running&&Math.abs(error)>.025)){
+      audio.currentTime=Math.min(target+priming,audio.duration||Infinity);
+      seek=m.seek;audio.playbackRate=1;started=true;
+    }else if(!audio.seeking){
+      const rate=Math.abs(error)>.015?1+Math.max(-.08,Math.min(.08,error*1.6)):1;
+      if(Math.abs(audio.playbackRate-rate)>.001)audio.playbackRate=rate;
+    }
+    if(m.startAt){
+      if(!schedule)schedule=setTimeout(()=>{schedule=0;play();},Math.max(0,m.startAt-clock.now()));
+    }else{
+      clearTimeout(schedule);schedule=0;
+      if(!m.running)audio.pause();
+      else if(!audio.ended)play();
+    }
+  }
+  function update(m){
+    if(!m.v15)return;
+    latest=m;lastPacket=performance.now();
+    trim(m.keep);
+    yt.update(m);
+    transport(m);
+    const item=assets.get(m.entry);
+    const next=assets.get(m.keep.find(e=>e!==m.entry));
+    const progress=x=>Math.floor(x.got/x.size*100)+'%';
+    $('syncState').textContent=m.videoId?'YouTube 嵌入播放':!m.entry?'':
+      blocked?'請點「開始收聽」':item?.fallback?'主機混音備援':
+      item?.bytes&&!item.url?'下載中 '+progress(item):
+      m.pending?'等待同步開播':playing?'本機同步'+(next?.bytes&&!next.url?' · 下一首 '+progress(next):''):'主機混音';
+  }
+  const watch=setInterval(()=>{
+    if(latest&&performance.now()-lastPacket>5000){audio.pause();yt.stall();}
+  },1000);
+  function caption(){
+    const {lines,scale,offset}=playing.data,t=(position()-offset)/scale;
+    const i=Math.max(0,lines.findLastIndex(l=>l.start<=t)),line=lines[i];
+    if(!line||line.start-t>4)return null;
+    const c={text:line.text,next:lines[i+1]?.text||''};
+    if(line.words?.length)c.fill=line.words.map((w,j)=>{
+      const end=w.end??line.words[j+1]?.start??line.end??w.start+.5;
+      return [w.text,Math.min(100,Math.max(0,100*(t-w.start)/Math.max(.01,end-w.start)))];
+    });
+    return c;
+  }
+  return {volume(v){audio.volume=v/100;yt.volume(v);},update,receive,bytes,position,caption,get local(){return !!playing;},
+    listen(){context.resume().catch(()=>{});blocked=false;if(latest?.running)play();},
+    close(){closed=true;context.onstatechange=null;context.suspend().catch(()=>{});clearTimeout(timer);clearInterval(watch);stop();trim([]);yt.close();audio.onerror=null;$('syncState').textContent='';}};
+}
+
+// The official API exposes buffering, but no reliable ad boundary.
+function followYoutube(clock,post){
+  let retriedEntry;
+  let msg,player,enabled=false,ready=false,waiting='',ad=false,changedAt=0,lastSeek,requested,broken=false;
+  const status=$('ytState'),box=$('ytPlayer');
+  function wait(reason,text){
+    status.textContent=text;
+    if(reason!==waiting){waiting=reason;post({op:'wait15',entry:msg?.entry,text:reason});}
+  }
+  function destroy(){
+    const old=player;
+    player=null;ready=false;broken=false;ad=false;lastSeek=requested=undefined;waiting='';
+    old?.destroy();box.replaceChildren();
+    $('ytAd').textContent='我在看廣告';
+  }
+  function mount(){
+    if(!msg?.videoId||player||!enabled||broken||document.hidden)return;
+    if(!window.YT?.Player){
+      if($('youtubeApi'))return;
+      window.onYouTubeIframeAPIReady=mount;
+      const script=document.createElement('script');
+      script.id='youtubeApi';script.src='https://www.youtube.com/iframe_api';
+      script.referrerPolicy='strict-origin-when-cross-origin';
+      script.onerror=()=>{script.remove();wait('無法播放','YouTube 載入失敗，請重試');};
+      document.head.append(script);return;
+    }
+    const el=document.createElement('div');box.append(el);
+    const valid=e=>player&&e.target===player;
+    wait('緩衝','正在載入影片…');
+    player=new YT.Player(el,{videoId:msg.videoId,width:'100%',height:'100%',
+      playerVars:{origin:location.origin,controls:1,playsinline:1,start:Math.floor(msg.time||0)},
+      events:{
+        onReady(e){if(valid(e)){ready=true;player.setVolume(Number($('listenVolume').value));
+          if(msg.running&&msg.time>1.8){
+            player.seekTo(msg.time+Math.max(0,clock.now()-msg.stamp)/1000,true);
+            changedAt=performance.now();
+          }
+          align();}},
+        onStateChange(e){
+          if(!valid(e)||ad||broken)return;
+          if(e.data===3)wait('緩衝','緩衝中，其他人繼續播放');
+          if(e.data===1){wait('','同步播放');requested=true;}
+          if(e.data===2){requested=false;wait(msg.running?'待啟用':'',msg.running?'請按影片播放鍵或重新同步':'已暫停');}
+        },
+        onAutoplayBlocked(){if(player)wait('待啟用','請按影片中的播放鍵');},
+        onError(e){
+          if(!valid(e))return;
+          if(e.data===5&&retriedEntry!==msg.entry){
+            retriedEntry=msg.entry;
+            destroy();
+            wait('緩衝','YouTube 播放錯誤，正在重新連線…');
+            return;
+          }
+          broken=true;
+          wait('無法播放',({100:'私人、已下架或不存在',101:'影片禁止嵌入',150:'影片禁止嵌入',153:'播放來源識別失敗'})[e.data]||'無法播放（'+e.data+'），請重試或請房主跳過');
+        }
+      }});
+  }
+  function align(){
+    if(!ready||ad||broken||document.hidden||!msg.videoId)return;
+    if(requested!==msg.running){
+      requested=msg.running;
+      if(requested)player.playVideo();else player.pauseVideo();
+    }
+    const state=player.getPlayerState();
+    if(state!==1&&state!==2)return;
+    const target=msg.time+(msg.running?Math.max(0,clock.now()-msg.stamp)/1000:0);
+    const diff=target-player.getCurrentTime(),now=performance.now();
+    const jumped=lastSeek!==undefined&&lastSeek!==msg.seek;
+    lastSeek=msg.seek;
+    // A repeated seek may land on the preceding keyframe. Reserve seeks for
+    // transport changes and large gaps. Use only rates offered by this video.
+    if(msg.running&&(jumped||Math.abs(diff)>1.8)&&now-changedAt>1800){
+      player.seekTo(target,true);changedAt=now;return;
+    }
+    if(!msg.running||state!==1||now-changedAt<280)return;
+    const rates=player.getAvailablePlaybackRates().filter(r=>r>=.5&&r<=1.5);
+    const current=player.getPlaybackRate();
+    const error=diff-(current-1)*.1;
+    const rate=Math.abs(error)>.048?rates.filter(r=>(r-1)*error>0)
+      .sort((a,b)=>(Math.abs(error)>.4?-1:1)*(Math.abs(1-a)-Math.abs(1-b)))[0]||1:1;
+    if(current!==rate)player.setPlaybackRate(rate);
+  }
+  $('ytEnable').onclick=()=>{
+    if(ad)return;
+    enabled=true;
+    if(broken)destroy();
+    $('ytEnable').textContent='重新同步';
+    lastSeek=requested=undefined;mount();align();
+  };
+  $('ytAd').onclick=()=>{
+    ad=!ad;
+    $('ytAd').textContent=ad?'已回到影片':'我在看廣告';
+    wait(ad?'廣告':'',ad?'等待廣告結束':'重新同步中');
+    if(!ad){lastSeek=requested=undefined;align();}
+  };
+  function update(m){
+    if(m.entry!==msg?.entry){
+      destroy();
+      $('ytStage').hidden=!m.videoId;
+      $('scene').hidden=!!m.videoId;
+      status.textContent='';
+    }
+    msg=m;
+    if(!m.videoId)return;
+    if(!enabled){wait('待啟用','請按「啟用 YouTube」');return;}
+    mount();align();
+  }
+  function stall(){if(ready&&!ad){player.pauseVideo();requested=undefined;}}
+  function visible(){if(document.hidden)stall();else if(msg?.videoId){mount();align();}}
+  document.addEventListener('visibilitychange',visible);
+  return {update,stall,volume(v){if(ready)player.setVolume(v);},close(){
+    document.removeEventListener('visibilitychange',visible);
+    enabled=false;msg=null;destroy();$('ytStage').hidden=true;$('scene').hidden=false;
+    $('ytEnable').textContent='啟用 YouTube';
+  }};
+}

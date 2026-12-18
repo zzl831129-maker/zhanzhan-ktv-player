@@ -1,5 +1,6 @@
 'use strict';
-function sharedStage(){
+function sharedStage(channel){
+  const sync=followStage(channel);
   const video=$('track'),scene=$('scene');
   let allowed=false,previous,closed=false;
   document.querySelector('main').classList.add('together');
@@ -12,13 +13,13 @@ function sharedStage(){
   if(!video.dataset.stage){createKtvStage(video,$('theme'));video.dataset.stage='on';}
   $('listen').onclick=async()=>{
     try{
-      await video.play();
+      sync.listen();await video.play();
       $('listen').hidden=true;
     }catch{notice('請確認連線，重新按下收聽');}
   };
   video.onplaying=()=>$('listen').hidden=true;
   video.onpause=()=>{if(!closed)$('listen').hidden=false;};
-  $('listenVolume').oninput=()=>video.volume=Number($('listenVolume').value)/100;
+  $('listenVolume').oninput=()=>{const v=Number($('listenVolume').value);video.volume=v/100;sync.volume(v);};
   $('expand').onclick=async()=>{
     if(document.fullscreenElement)return document.exitFullscreen();
     try{await scene.requestFullscreen();}catch{scene.classList.toggle('large');}
@@ -37,12 +38,16 @@ function sharedStage(){
     $('who').textContent=msg.you+' · '+(msg.chorus?'全員合唱':allowed?'輪到你主唱':msg.lead+' 主唱');
     $('transfer').textContent=msg.count+' 位在線 · '+(msg.running?'演唱中':'等待播放');
     $('elapsed').textContent=Math.floor(msg.time/60)+':'+String(Math.floor(msg.time%60)).padStart(2,'0');
-    const c=msg.caption;
+    sync.update(msg);
+    if(!sync.local)paint(msg.entry,msg.caption);
+  }
+  const repaint=setInterval(()=>{if(sync.local)paint(room?.current?.entry,sync.caption());},20);
+  function paint(entry,c){
     const el=$('lyric');
-    const key=JSON.stringify([msg.entry,c?.text,c?.fill?.length,c?.next]);
+    const key=JSON.stringify([entry,c?.text,c?.fill?.length,c?.next]);
     if(previous!==key){
       previous=key;
-      el.textContent=c?.text||(msg.entry?'♪':'等待點歌');
+      el.textContent=c?.text||(entry?'♪':'等待點歌');
       if(c?.fill)el.replaceChildren(...c.fill.map(([text])=>{
         const span=document.createElement('span');span.textContent=text;return span;
       }));
@@ -51,10 +56,10 @@ function sharedStage(){
     c?.fill?.forEach(([,v],i)=>el.children[i].style.setProperty('--fill',v+'%'));
   }
   function close(){
-    closed=true;muted();$('chatLog').replaceChildren();video.pause();video.srcObject=null;
+    clearInterval(repaint);sync.close();closed=true;muted();$('chatLog').replaceChildren();video.pause();video.srcObject=null;
     scene.classList.remove('large');
     if(document.fullscreenElement===scene)document.exitFullscreen();
     for(const id of ['lyric','following','now','artist','who'])$(id).textContent='';
   }
-  return {show,close,canSing:()=>allowed&&!closed};
+  return {sync,show,close,canSing:()=>allowed&&!closed};
 }

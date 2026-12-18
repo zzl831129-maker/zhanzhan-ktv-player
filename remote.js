@@ -19,6 +19,7 @@ function render(){
   const yt=room.current?.source==='youtube';
   $('youtube').hidden=!!home||!me.youtube;
   $('ytNotice').hidden=!yt;
+  $('ytNotice').textContent=(shared?'':'僅在主機播放。')+'YouTube 影片無法調整升降調、導唱或去人聲。';
   for(const id of ['mode','guide','key','seek'])$(id).disabled=yt;
   $('now').textContent=room.current?.title||'選一首歌，開始唱';
   $('artist').textContent=room.current?.artist||'';
@@ -73,6 +74,7 @@ function render(){
 }
 let parts='';
 function receive(event){
+  if(shared&&typeof event.data!=='string')return shared.sync.bytes(event.data);
   if(home&&typeof event.data!=="string")return home.bytes(event.data);
   let msg=JSON.parse(event.data);
   if(msg.type==='part'){
@@ -80,6 +82,7 @@ function receive(event){
     if(!msg.last)return;
     msg=JSON.parse(parts);parts='';
   }
+  if(shared?.sync.receive(msg))return;
   if(msg.type==='resumeGrant'&&shared){resumeCache?.save(msg);return;}
   if(msg.type==='ended'&&automatic){automatic.stop();disconnected();return;}
   if(msg.type==='chat'&&shared){chatLine(msg.name,msg.text);return;}
@@ -107,7 +110,7 @@ function disconnected(){
 }
 function bind(channel){
   connection=channel;
-  if(channel.label==='live')shared=sharedStage();
+  if(channel.label==='live'){channel.binaryType='arraybuffer';shared=sharedStage(channel);}
   if(channel.label==='home'){channel.binaryType='arraybuffer';home=createHome(channel);}
   channel.onmessage=receive;
   channel.onclose=disconnected;

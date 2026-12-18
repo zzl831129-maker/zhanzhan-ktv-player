@@ -2,10 +2,10 @@
 <html lang="zh-Hant">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' wss://broker.emqx.io:8084; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com; style-src 'self'; connect-src 'self' wss://broker.emqx.io:8084; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>詹詹 KTV · 手機點歌</title>
-<link rel="stylesheet" href="remote.css?v=14">
+<link rel="stylesheet" href="remote.css?v=15">
 <main>
 <header><span class="logo"></span><strong id="name">詹詹 KTV</strong><small id="role">手機點歌</small></header>
 <p id="status" role="status">正在連線…</p>
@@ -40,6 +40,14 @@
       <label>舞台背景<select id="theme"></select></label><button id="leaveHome">離開包廂</button>
     </div>
     <div id="stageControls" hidden>
+      <audio id="syncAudio" preload="auto"></audio>
+      <small id="syncState" role="status"></small>
+      <section id="ytStage" hidden>
+        <p>YouTube 嵌入播放 · 啟用後會連線至 YouTube，可能有廣告及流量費用。</p>
+        <div id="ytPlayer"></div>
+        <p id="ytState" role="status"></p>
+        <div class="actions"><button id="ytEnable" class="primary">啟用 YouTube</button><button id="ytAd">我在看廣告</button></div>
+      </section>
       <div class="actions"><strong id="who">等待主唱</strong><button id="listen" class="primary">開始收聽</button></div>
       <label>收聽音量<input type="range" min="0" max="100" value="100" id="listenVolume"></label>
       <button id="exitLive">離開歡唱</button>
@@ -58,7 +66,7 @@
 <div id="chatLog" role="log" aria-live="polite"></div>
 <form id="chatForm" class="actions"><input id="chatText" aria-label="聊天訊息" placeholder="跟大家聊聊…" maxlength="180" required><button>送出</button></form></section><nav><button id="browse" aria-pressed="true">點歌</button><button id="youtube" aria-pressed="false" hidden>YouTube</button><button id="list" aria-pressed="false">待播</button><button id="mine" aria-pressed="false">我點的</button></nav>
   <form id="ytForm" hidden>
-    <p>由主機使用 YouTube 嵌入播放，朋友端不接收影片或伴奏。可能包含廣告並使用網路流量。</p>
+    <p>YouTube 嵌入播放，V15 線上歡唱可同步觀看。可能包含廣告並使用網路流量。</p>
     <input id="ytLink" type="text" inputmode="url" autocomplete="off" maxlength="2048" aria-label="YouTube 影片連結" placeholder="貼上 YouTube 影片連結" required>
     <button class="primary">加入待播</button>
     <p><a href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer">YouTube 條款</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">Google 隱私權政策</a></p>
@@ -68,5 +76,5 @@
   <button id="refresh">更新歌庫</button></div>
 </div>
 </main>
-<script src="pair.js"></script><script src="stage.js"></script><script src="pitch.js?v=14"></script><script src="home.js?v=14"></script><script src="live.js?v=14"></script><script src="mqtt.min.js"></script><script src="signal.js?v=14"></script><script src="join.js?v=14-resume"></script><script src="youtube.js?v=1"></script><script src="remote.js?v=14-yt1"></script>
+<script src="pair.js"></script><script src="stage.js"></script><script src="pitch.js?v=14"></script><script src="home.js?v=14"></script><script src="sync.js?v=15"></script><script src="live.js?v=15"></script><script src="mqtt.min.js"></script><script src="signal.js?v=14"></script><script src="join.js?v=14-resume"></script><script src="youtube.js?v=1"></script><script src="remote.js?v=15"></script>
 </html>
