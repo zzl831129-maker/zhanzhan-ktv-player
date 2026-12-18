@@ -21,12 +21,36 @@ function sharedClock(){
 }
 // Use one low-latency audio graph per element, including after automatic reconnect.
 const outputs=new WeakMap();
-function accompanimentOutput(audio){
+function accompanimentOutput(audio,prepared){
   if(!outputs.has(audio)){
-    const ctx=new AudioContext({latencyHint:'interactive'});
+    const ctx=prepared||new AudioContext({latencyHint:'interactive'});
+    const split=ctx.createChannelSplitter(2),out=ctx.createGain();
+    const left=ctx.createGain(),right=ctx.createGain(),direct=ctx.createGain();
     const source=ctx.createMediaElementSource(audio);
-    source.connect(ctx.destination);
-    outputs.set(audio,source);
+    source.connect(split);source.connect(direct);
+    split.connect(left,0);split.connect(right,1);
+    left.gain.value=right.gain.value=0;
+    for(const node of [left,right,direct])node.connect(out);
+    out.connect(ctx.destination);
+    // One decoder, one clock. Switch stems without touching src, play or currentTime.
+    let previous='';
+    out.route=(layout,mode,guide,initial)=>{
+      const vocal=layout==='instrumental_vocals';
+      const dual=vocal||layout==='instrumental_original';
+      const a=dual&&mode!=='vocal'&&(mode!=='original'||vocal)?1:0;
+      const b=!dual?0:mode==='guide'?Math.max(0,Math.min(100,guide||0))/100:
+        mode==='original'||mode==='vocal'?1:0;
+      const key=[a,b,dual].join('/');
+      if(!initial&&key===previous)return;
+      previous=key;
+      for(const [node,target] of [[left,a],[right,b],[direct,dual?0:1]]){
+        const param=node.gain,now=ctx.currentTime;
+        param.cancelScheduledValues(now);
+        if(initial)param.setValueAtTime(target,now);
+        else param.setTargetAtTime(target,now,.009);
+      }
+    };
+    outputs.set(audio,out);
   }
   return outputs.get(audio);
 }
@@ -34,7 +58,7 @@ function followStage(channel){
   const clock=sharedClock(),assets=new Map(),audio=$('syncAudio');
   const yt=followYoutube(clock,post,request);
   let lastStats=-Infinity,err=null,lastTune=0,drift=[],launchAt=0,manual=false;
-  // Keep iOS media on the native pipeline, separate from the WebRTC voice track.
+  // Native iOS remains available for single-track rooms until a split track is required.
   const native=/iPhone|iPad|iPod/.test(navigator.userAgent)||
     (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const mode=$('mode152'),panel=$('local152');
@@ -56,7 +80,7 @@ function followStage(channel){
   }
   $('groupPlay').onclick=()=>{
     const playing=latest?.playing;
-    if(!playing){context?.resume().catch(()=>{});blocked=false;yt.enable();}
+    if(!playing){unlock();blocked=false;yt.enable();}
     request(playing?'pause':'play');
   };
   $('groupRestart').onclick=()=>request('restart');
@@ -83,7 +107,7 @@ function followStage(channel){
       m.control151?'共同控制 · 會同步至全房':'由房主控制播放';
     if(now-lastStats<850)return;
     lastStats=now;
-    if(!panel.hidden)$('events152').textContent=(native?'原生':'Web Audio')+
+    if(!panel.hidden)$('events152').textContent=(context?'Web Audio':'原生')+
       ' · 自動跳轉 '+corrections+' · 定位 '+counts.seeking+' · 變速 '+counts.ratechange+
       ' · 等待 '+counts.waiting+' · 停滯 '+counts.stalled+' · 中斷 '+counts.interrupt;
     const d=m.videoId?yt.error():playing?err:null;
@@ -95,8 +119,26 @@ function followStage(channel){
         mode.value==='off'?' · 手動同步':audio.playbackRate!==1?' · 微調中':' · 有時間差');
     if(rtt!==null&&m.entry)post({op:'stats151',entry:m.entry,rtt,drift:driftMs});
   }
-  const context=native?null:accompanimentOutput(audio).context;
-  context?.resume().catch(()=>{});
+  let output=outputs.get(audio),context=output?.context,prepared;
+  // Unlock iOS audio on a gesture without re-routing a playing single-track song.
+  function unlock(){
+    if(native&&!context&&capable){
+      try{prepared??=new AudioContext({latencyHint:'interactive'});}catch{}
+    }
+    (context||prepared)?.resume().catch(()=>{});
+  }
+  const capable=typeof AudioContext==='function';
+  function enableGraph(){
+    if(!output&&capable){
+      try{
+        output=accompanimentOutput(audio,prepared);prepared=null;context=output.context;
+        context.onstatechange=checkSound;
+      }catch{return false;}
+    }
+    context?.resume().catch(()=>{});
+    return !!output;
+  }
+  if(!native||output)enableGraph();
   function checkSound(){
     if(context&&context.state!=='running'&&playing&&!closed){
       interrupted();$('listen').hidden=false;
@@ -109,7 +151,7 @@ function followStage(channel){
   }
   function ping(){
     if(closed)return;
-    post({op:'ping15',version:151,t:performance.now()});
+    post({op:'ping15',version:151,dual154:capable,t:performance.now()});
     timer=setTimeout(ping,clock.count<7?100:3000);
   }
   let timer=setTimeout(ping,0);
@@ -144,10 +186,12 @@ function followStage(channel){
       if(item&&item.entry===entry&&item.got===item.size){
         try{
           item.data=JSON.parse(item.meta);
+          if(item.data.layout&&!capable)throw Error('No local mixer');
           item.url=URL.createObjectURL(new Blob(item.bytes,{type:'audio/mpeg'}));
           item.bytes=[];item.meta='';ok=true;
         }catch{}
       }
+      if(!ok&&item?.entry===entry)assets.set(entry,{fallback:true});
       post({op:'loaded',entry,ok});
     }else if(msg.type==='fallback'){
       assets.set(entry,{fallback:true});
@@ -175,7 +219,14 @@ function followStage(channel){
   function transport(m){
     const asset=assets.get(m.entry);
     if(!m.localReady||!asset?.url){if(playing)stop();return;}
-    if(playing!==asset){
+    const initial=playing!==asset;
+    if(initial&&asset.data.layout&&!enableGraph()){
+      if(playing)stop();
+      URL.revokeObjectURL(asset.url);assets.set(m.entry,{fallback:true});
+      post({op:'loaded',entry:m.entry,ok:false});return;
+    }
+    output?.route(asset.data.layout,m.mode154,m.guide154,initial);
+    if(initial){
       stop();corrections=cooldown=0;
       for(const key in counts)counts[key]=0;
       playing=asset;audio.src=asset.url;audio.load();seek=null;blocked=false;
@@ -250,14 +301,23 @@ function followStage(channel){
     yt.update(m);
     transport(m);display(m);
     const item=assets.get(m.entry);
+    const label={music:'伴奏',original:'原唱',guide:'導唱',vocal:'清唱'}[m.mode154]||'伴奏';
+    $('source154').textContent=!m.entry||m.videoId?'':label+' · '+
+      (playing?.data.layout?'本機雙軌':playing?'本機播放':'主機混音');
+    $('recover154').hidden=!m.entry||!!m.videoId;
+    $('mix154').hidden=!playing?.data.layout;
     const next=assets.get(m.keep.find(e=>e!==m.entry));
     const progress=x=>Math.floor(x.got/x.size*100)+'%';
     $('syncState').textContent=m.videoId?'YouTube 嵌入播放':!m.entry?'':
-      blocked?'請點「開始收聽」':item?.fallback?'主機混音備援':
+      (blocked||playing&&context&&context.state!=='running')?'請點「恢復收聽」':item?.fallback?'主機混音備援':
       item?.bytes&&!item.url?'下載中 '+progress(item):
       held?'等待主機恢復 · '+(m.fault153||'播放暫停'):
       m.pending?'等待同步開播':playing?'本機同步 · 下載 100%'+(next?.bytes&&!next.url?' · 下一首 '+progress(next):''):'主機混音';
   }
+  $('mix154').onclick=()=>{
+    if(!playing?.data.layout)return;
+    post({op:'loaded',entry:playing.entry,ok:false});
+  };
   const watch=setInterval(()=>{
     if(latest&&performance.now()-lastPacket>5000){audio.pause();yt.stall();}
   },1000);
@@ -273,10 +333,12 @@ function followStage(channel){
     return c;
   }
   return {volume(v){audio.volume=v/100;yt.volume(v);},update,receive,bytes,position,caption,get local(){return !!playing;},
-    listen(){context?.resume().catch(()=>{});blocked=false;if(latest?.running&&!held)play();},
-    close(){group.hidden=true;$('syncMetrics').textContent=$('syncHint').textContent='';closed=true;panel.hidden=true;mode.onchange=null;
+    listen(){unlock();blocked=false;if(latest?.running&&!held)play();},
+    close(){$('source154').textContent='';$('recover154').hidden=$('mix154').hidden=true;
+      $('mix154').onclick=null;group.hidden=true;$('syncMetrics').textContent=$('syncHint').textContent='';closed=true;panel.hidden=true;mode.onchange=null;
       for(const key in counts)audio.removeEventListener(key,observe);
       audio.removeEventListener('pause',interrupted);
+      prepared?.close().catch(()=>{});
       if(context){context.onstatechange=null;context.suspend().catch(()=>{});}
       clearTimeout(timer);clearInterval(watch);stop();trim([]);yt.close();audio.onerror=null;$('syncState').textContent='';}};
 }

@@ -17,6 +17,8 @@ function sharedStage(channel){
       $('listen').hidden=true;
     }catch{notice('請確認連線，重新按下收聽');}
   };
+  $('recover154').onclick=$('listen').onclick;
+  let lastRoute='';
   video.onplaying=()=>$('listen').hidden=true;
   video.onpause=()=>{if(!closed)$('listen').hidden=false;};
   $('listenVolume').oninput=()=>{const v=Number($('listenVolume').value);video.volume=v/100;sync.volume(v);};
@@ -50,6 +52,12 @@ function sharedStage(channel){
     $('mic153').textContent=!enabled?'尚未開麥':track.muted?'裝置暫停收音':
       '主機收到 '+msg.level153+'% · '+(msg.level153>=95?'請降低增益':msg.level153?'收音中':'等待聲音');
     sync.update(msg);
+    const route=[msg.entry,msg.mode154,sync.local,msg.running].join('/');
+    // The incoming stream can be paused independently by a mobile browser.
+    if(route!==lastRoute&&msg.running&&!msg.videoId&&!sync.local&&video.paused&&video.srcObject){
+      video.play().catch(()=>{if(!closed)$('listen').hidden=false;});
+    }
+    lastRoute=route;
     if(!sync.local)paint(msg.entry,msg.caption);
   }
   const repaint=setInterval(()=>{if(sync.local)paint(room?.current?.entry,sync.caption());},20);
@@ -68,7 +76,7 @@ function sharedStage(channel){
   }
   function close(){
     $('voice153').hidden=true;$('boost153').value=125;$('gain153').textContent='125%';
-    clearInterval(repaint);sync.close();closed=true;muted();$('chatLog').replaceChildren();video.pause();video.srcObject=null;
+    $('recover154').onclick=null;clearInterval(repaint);sync.close();closed=true;muted();$('chatLog').replaceChildren();video.pause();video.srcObject=null;
     scene.classList.remove('large');
     if(document.fullscreenElement===scene)document.exitFullscreen();
     for(const id of ['lyric','following','now','artist','who'])$(id).textContent='';
