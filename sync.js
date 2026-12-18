@@ -2,17 +2,19 @@
 // All stamps are monotonic milliseconds, never wall clock readings.
 function sharedClock(){
   const samples=[];
-  let offset=0;
+  let offset=0,rtt=null;
   return {
     add(t,a,b,end){
       const delay=end-t-(b-a);
       if(![t,a,b,end].every(Number.isFinite)||delay<0||delay>2000)return;
+      rtt=delay;
       samples.push({delay,delta:((a-t)+(b-end))/2});
       if(samples.length>17)samples.shift();
       const best=[...samples].sort((x,y)=>x.delay-y.delay).slice(0,7).map(s=>s.delta).sort((x,y)=>x-y);
       offset=best[Math.floor(best.length/2)];
     },
     now:()=>performance.now()+offset,
+    get rtt(){return rtt;},
     get count(){return samples.length;},
     get offset(){return offset;}
   };
@@ -30,7 +32,49 @@ function accompanimentOutput(audio){
 }
 function followStage(channel){
   const clock=sharedClock(),assets=new Map(),audio=$('syncAudio');
-  const yt=followYoutube(clock,post);
+  const yt=followYoutube(clock,post,request);
+  let lastStats=-Infinity,err=null,lastTune=0,drift=[],launchAt=0,manual=false;
+  const group=$('transport151'),slider=$('groupSeek');
+  function request(action,value){
+    if(!latest?.control151||!latest.entry)return;
+    post({op:'control151',entry:latest.entry,seek:latest.seek,action,value});
+  }
+  $('groupPlay').onclick=()=>{
+    const playing=latest?.playing;
+    if(!playing){context.resume().catch(()=>{});blocked=false;yt.enable();}
+    request(playing?'pause':'play');
+  };
+  $('groupRestart').onclick=()=>request('restart');
+  $('groupSkip').onclick=()=>request('skip');
+  slider.onchange=()=>{request('seek',Number(slider.value));slider.blur();};
+  $('resync151').onclick=()=>{
+    context.resume().catch(()=>{});blocked=false;manual=true;
+    if(latest?.videoId){manual=false;yt.resync();}
+    else if(latest)transport(latest);
+  };
+  function display(m){
+    const now=performance.now();
+    group.hidden=!m.control151||!m.entry;
+    $('groupPlay').textContent=m.playing?'暫停':'播放';
+    $('groupPlay').disabled=$('groupRestart').disabled=!!m.needsWindow;
+    slider.disabled=!m.duration||!!m.needsWindow;
+    if(document.activeElement!==slider){
+      slider.max=m.duration||1;slider.value=m.time||0;
+    }
+    $('resync151').hidden=!playing||!!m.videoId;
+    const start=m.youtubeStart||m.startAt;
+    $('syncHint').textContent=!m.entry?'':start>clock.now()?'同步倒數 '+Math.ceil((start-clock.now())/1000)+' 秒':m.needsWindow?'請房主先在電腦開啟 YouTube 播放器':
+      m.control151?'共同控制 · 會同步至全房':'由房主控制播放';
+    if(now-lastStats<850)return;
+    lastStats=now;
+    const d=m.videoId?yt.error():playing?err:null;
+    const driftMs=Number.isFinite(d)&&!m.pending&&m.running?Math.round(Math.abs(d)*1000):null;
+    const rtt=clock.rtt===null?null:Math.round(clock.rtt);
+    $('syncMetrics').textContent='網路來回 '+(rtt===null?'量測中':rtt+' ms')+
+      ' · '+(driftMs===null?'播放誤差 —':'誤差 '+driftMs+' ms')+
+      (driftMs===null?'':driftMs<100?' · 已同步':' · 校正中');
+    if(rtt!==null&&m.entry)post({op:'stats151',entry:m.entry,rtt,drift:driftMs});
+  }
   const context=accompanimentOutput(audio).context;
   context.resume().catch(()=>{});
   function checkSound(){
@@ -43,12 +87,12 @@ function followStage(channel){
   }
   function ping(){
     if(closed)return;
-    post({op:'ping15',t:performance.now()});
+    post({op:'ping15',version:151,t:performance.now()});
     timer=setTimeout(ping,clock.count<7?100:3000);
   }
   let timer=setTimeout(ping,0);
   function stop(){
-    clearTimeout(schedule);schedule=0;started=false;playing=null;
+    clearTimeout(schedule);schedule=launchAt=0;started=false;playing=null;err=null;drift=[];
     audio.pause();audio.removeAttribute('src');audio.load();audio.playbackRate=1;
   }
   function trim(keep){
@@ -111,37 +155,59 @@ function followStage(channel){
       stop();playing=asset;audio.src=asset.url;audio.load();seek=null;blocked=false;
     }
     if(audio.readyState<1)return;
-    if(m.pending){audio.pause();return;}
+    if(m.pending){clearTimeout(schedule);schedule=launchAt=0;audio.pause();return;}
+    const now=performance.now();
+    if(m.running&&clock.now()-m.stamp>1000){err=null;return;}
     const target=m.time+(m.running?Math.max(0,clock.now()-m.stamp)/1000:0);
-    const error=target-position();
-    if(seek!==m.seek||!started||Math.abs(error)>.55||(!m.running&&Math.abs(error)>.025)){
+    err=target-position();
+    // A transient host buffer underrun must not repeatedly stop downloaded audio.
+    if(m.playing&&!m.running&&!m.startAt&&started&&seek===m.seek&&!manual)return;
+    const jump=manual||seek!==m.seek||!started;
+    if(jump||(!m.running&&Math.abs(err)>.05&&!audio.seeking)){
       audio.currentTime=Math.min(target+priming,audio.duration||Infinity);
-      seek=m.seek;audio.playbackRate=1;started=true;
-    }else if(!audio.seeking){
-      const rate=Math.abs(error)>.015?1+Math.max(-.08,Math.min(.08,error*1.6)):1;
-      if(Math.abs(audio.playbackRate-rate)>.001)audio.playbackRate=rate;
+      seek=m.seek;audio.playbackRate=1;started=true;manual=false;
+      drift=[];lastTune=now-400;
+    }else if(m.running&&!audio.seeking&&!audio.paused){
+      drift.push(err);if(drift.length>5)drift.shift();
+      if(drift.length===5&&now-lastTune>=900){
+        const median=[...drift].sort((a,b)=>a-b)[2];
+        const gap=Math.abs(median);
+        // Only a sustained discontinuity warrants a hard reposition.
+        if(gap>.65&&drift.every(d=>Math.abs(d)>.6)&&audio.readyState>=3){
+          audio.currentTime=Math.min(target+priming,audio.duration||Infinity);
+          audio.playbackRate=1;
+        }else{
+          const rate=gap<.025 ? 1 : 1+Math.sign(median)*(gap>.045 ? .02 : .01);
+          if(audio.playbackRate!==rate)audio.playbackRate=rate;
+        }
+        lastTune=now;drift=[];
+      }
     }
     if(m.startAt){
-      if(!schedule)schedule=setTimeout(()=>{schedule=0;play();},Math.max(0,m.startAt-clock.now()));
+      if(m.startAt!==launchAt){
+        clearTimeout(schedule);launchAt=m.startAt;
+        schedule=setTimeout(()=>{schedule=0;play();},Math.max(0,m.startAt-clock.now()));
+      }
     }else{
-      clearTimeout(schedule);schedule=0;
-      if(!m.running)audio.pause();
+      clearTimeout(schedule);schedule=launchAt=0;
+      if(!m.running){if(!audio.paused)audio.pause();}
       else if(!audio.ended)play();
     }
   }
   function update(m){
     if(!m.v15)return;
+    if(m.entry!==latest?.entry){lastStats=-Infinity;manual=false;err=null;}
     latest=m;lastPacket=performance.now();
     trim(m.keep);
     yt.update(m);
-    transport(m);
+    transport(m);display(m);
     const item=assets.get(m.entry);
     const next=assets.get(m.keep.find(e=>e!==m.entry));
     const progress=x=>Math.floor(x.got/x.size*100)+'%';
     $('syncState').textContent=m.videoId?'YouTube 嵌入播放':!m.entry?'':
       blocked?'請點「開始收聽」':item?.fallback?'主機混音備援':
       item?.bytes&&!item.url?'下載中 '+progress(item):
-      m.pending?'等待同步開播':playing?'本機同步'+(next?.bytes&&!next.url?' · 下一首 '+progress(next):''):'主機混音';
+      m.pending?'等待同步開播':playing?'本機同步 · 下載 100%'+(next?.bytes&&!next.url?' · 下一首 '+progress(next):''):'主機混音';
   }
   const watch=setInterval(()=>{
     if(latest&&performance.now()-lastPacket>5000){audio.pause();yt.stall();}
@@ -159,11 +225,18 @@ function followStage(channel){
   }
   return {volume(v){audio.volume=v/100;yt.volume(v);},update,receive,bytes,position,caption,get local(){return !!playing;},
     listen(){context.resume().catch(()=>{});blocked=false;if(latest?.running)play();},
-    close(){closed=true;context.onstatechange=null;context.suspend().catch(()=>{});clearTimeout(timer);clearInterval(watch);stop();trim([]);yt.close();audio.onerror=null;$('syncState').textContent='';}};
+    close(){group.hidden=true;$('syncMetrics').textContent=$('syncHint').textContent='';closed=true;context.onstatechange=null;context.suspend().catch(()=>{});clearTimeout(timer);clearInterval(watch);stop();trim([]);yt.close();audio.onerror=null;$('syncState').textContent='';}};
 }
 
 // The official API exposes buffering, but no reliable ad boundary.
-function followYoutube(clock,post){
+function followYoutube(clock,post,request=()=>{}){
+  let intentUntil=0,playerError=null,manualSeek=false,expected=null;
+  function intent(playing){
+    if(!msg?.control151||msg.needsWindow||msg.holding||ad||broken||document.hidden||msg.youtubeStart)return;
+    if(msg.playing===playing||performance.now()<settleUntil)return;
+    expected=playing;intentUntil=performance.now()+1500;
+    request(playing?'play':'pause');
+  }
   let launch=0,launchTimer;
   let retries=0,lastFault=0,retryAt=0,settleUntil=0;
   let msg,player,enabled=false,ready=false,waiting='',ad=false,changedAt=0,lastSeek,requested,broken=false;
@@ -175,14 +248,14 @@ function followYoutube(clock,post){
   function destroy(retrying=false){
     clearTimeout(launchTimer);launch=0;
     if(!retrying){retries=lastFault=retryAt=0;}
-    changedAt=settleUntil=0;
+    changedAt=settleUntil=intentUntil=0;expected=playerError=null;manualSeek=false;
     const old=player;
     player=null;ready=false;broken=false;ad=false;lastSeek=requested=undefined;waiting='';
     old?.destroy();box.replaceChildren();
     $('ytAd').textContent='我在看廣告';
   }
   function mount(){
-    if(!msg?.videoId||player||!enabled||broken||document.hidden||performance.now()<retryAt||msg.holding)return;
+    if(!msg?.videoId||player||!enabled||broken||document.hidden||performance.now()<retryAt||(msg.holding&&!msg.waitingYT))return;
     if(!window.YT?.Player){
       if($('youtubeApi'))return;
       window.onYouTubeIframeAPIReady=mount;
@@ -198,7 +271,7 @@ function followYoutube(clock,post){
     player=new YT.Player(el,{videoId:msg.videoId,width:'100%',height:'100%',
       playerVars:{origin:location.origin,controls:1,playsinline:1,start:Math.floor(msg.time||0)},
       events:{
-        onReady(e){if(valid(e)){ready=true;player.setVolume(Number($('listenVolume').value));
+        onReady(e){if(valid(e)){ready=true;post({op:'ready151',entry:msg.entry});player.setVolume(Number($('listenVolume').value));
           if(msg.running&&msg.time>1.8){
             player.seekTo(msg.time+Math.max(0,clock.now()-msg.stamp)/1000,true);
             changedAt=performance.now();settleUntil=changedAt+600;
@@ -207,8 +280,8 @@ function followYoutube(clock,post){
         onStateChange(e){
           if(!valid(e)||ad||broken)return;
           if(e.data===3)wait('緩衝','緩衝中，其他人繼續播放');
-          if(e.data===1){wait('','同步播放');requested=true;}
-          if(e.data===2){requested=false;wait(msg.running?'待啟用':'',msg.running?'請按影片播放鍵或重新同步':'已暫停');}
+          if(e.data===1){if(requested===false)intent(true);wait('','同步播放');requested=true;}
+          if(e.data===2){if(requested===true&&waiting==='')intent(false);requested=false;wait(msg.running?'待啟用':'',msg.running?'請按影片播放鍵或重新同步':'已暫停');}
         },
         onAutoplayBlocked(){if(player)wait('待啟用','請按影片中的播放鍵');},
         onError(e){
@@ -228,6 +301,10 @@ function followYoutube(clock,post){
   }
   function align(){
     if(!ready||ad||broken||document.hidden||!msg.videoId)return;
+    if(msg.waitingYT){
+      if(player.getPlayerState()===1)player.pauseVideo();
+      status.textContent='播放器就緒，等待其他人';return;
+    }
     if(msg.youtubeStart&&!msg.running&&!msg.holding){
       if(launch!==msg.youtubeStart){
         clearTimeout(launchTimer);
@@ -241,17 +318,29 @@ function followYoutube(clock,post){
       return;
     }
     if(launch){clearTimeout(launchTimer);launch=0;}
+    if(expected!==null&&msg.playing!==expected&&performance.now()<intentUntil)return;
+    expected=null;
     const running=msg.running&&!msg.holding&&clock.now()-msg.stamp<850;
     if(requested!==running){
       requested=running;
       if(requested)player.playVideo();else player.pauseVideo();
     }
     const state=player.getPlayerState();
-    if(!running||state!==1||performance.now()<settleUntil)return;
+    if(performance.now()<settleUntil)return;
+    if(!running||state!==1){
+      playerError=null;
+      if(!running&&!msg.holding&&state===2&&lastSeek!==msg.seek){
+        lastSeek=msg.seek;
+        if(Math.abs(player.getCurrentTime()-msg.time)>.15)player.seekTo(msg.time,true);
+      }
+      return;
+    }
     const speed=msg.speed||1;
     const target=msg.time+speed*Math.max(0,clock.now()-msg.stamp)/1000;
     const diff=target-player.getCurrentTime(),now=performance.now();
-    const jumped=lastSeek!==undefined&&lastSeek!==msg.seek;
+    playerError=diff;
+    const jumped=manualSeek||(lastSeek!==undefined&&lastSeek!==msg.seek);
+    manualSeek=false;
     lastSeek=msg.seek;
     // A repeated seek may land on the preceding keyframe. Reserve seeks for
     // transport changes and large gaps. Use only rates offered by this video.
@@ -272,7 +361,7 @@ function followYoutube(clock,post){
     if(broken)destroy();
     retryAt=0;
     $('ytEnable').textContent='重新同步';
-    lastSeek=requested=undefined;mount();align();
+    lastSeek=requested=undefined;manualSeek=true;intentUntil=0;mount();align();
   };
   $('ytAd').onclick=()=>{
     ad=!ad;
@@ -295,7 +384,11 @@ function followYoutube(clock,post){
   function stall(){if(ready&&!ad){player.pauseVideo();requested=undefined;}}
   function visible(){if(document.hidden)stall();else if(msg?.videoId){mount();align();}}
   document.addEventListener('visibilitychange',visible);
-  return {update,stall,volume(v){if(ready)player.setVolume(v);},close(){
+  return {update,stall,
+    error:()=>ready&&!broken&&!ad&&!waiting?playerError:null,
+    enable(){if(msg?.videoId&&!enabled)$('ytEnable').click();},
+    resync(){if(msg?.videoId)$('ytEnable').click();},
+    volume(v){if(ready)player.setVolume(v);},close(){
     document.removeEventListener('visibilitychange',visible);
     enabled=false;msg=null;destroy();$('ytStage').hidden=true;$('scene').hidden=false;
     $('ytEnable').textContent='啟用 YouTube';

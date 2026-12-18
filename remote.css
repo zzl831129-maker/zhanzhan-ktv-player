@@ -105,3 +105,9 @@ main.together{width:min(100%,1080px)}
 #ytPlayer iframe{display:block;width:100%;height:auto;aspect-ratio:16/9;min-height:200px;min-width:200px;border:0}
 #ytStage .actions{flex-wrap:wrap}
 #syncState{display:block;margin:6px 0}
+
+#syncMetrics,#syncHint{font-size:13px;line-height:1.6;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#syncMetrics{display:block;color:#bed0e1}
+#transport151 .actions{flex-wrap:wrap;margin-bottom:8px}
+#transport151 button{flex:1;padding:7px 5px;white-space:nowrap}
+#resync151{margin-top:6px;font-size:13px;flex-shrink:0}
