@@ -34,6 +34,21 @@ function followStage(channel){
   const clock=sharedClock(),assets=new Map(),audio=$('syncAudio');
   const yt=followYoutube(clock,post,request);
   let lastStats=-Infinity,err=null,lastTune=0,drift=[],launchAt=0,manual=false;
+  // Keep iOS media on the native pipeline, separate from the WebRTC voice track.
+  const native=/iPhone|iPad|iPod/.test(navigator.userAgent)||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const mode=$('mode152'),panel=$('local152');
+  let sustained=0,direction=0,cooldown=0,lastSample=0,corrections=0;
+  const counts={seeking:0,ratechange:0,waiting:0,stalled:0,interrupt:0};
+  const observe=e=>{if(playing&&started)counts[e.type]++;};
+  for(const key of Object.keys(counts))audio.addEventListener(key,observe);
+  const interrupted=()=>{if(playing&&started&&latest?.running&&!audio.ended)counts.interrupt++;};
+  audio.addEventListener('pause',interrupted);
+  function resetTune(now){
+    sustained=direction=lastSample=0;drift=[];lastTune=now;
+    if(audio.playbackRate!==1)audio.playbackRate=1;
+  }
+  mode.onchange=()=>{resetTune(performance.now());lastStats=-Infinity;};
   const group=$('transport151'),slider=$('groupSeek');
   function request(action,value){
     if(!latest?.control151||!latest.entry)return;
@@ -41,14 +56,14 @@ function followStage(channel){
   }
   $('groupPlay').onclick=()=>{
     const playing=latest?.playing;
-    if(!playing){context.resume().catch(()=>{});blocked=false;yt.enable();}
+    if(!playing){context?.resume().catch(()=>{});blocked=false;yt.enable();}
     request(playing?'pause':'play');
   };
   $('groupRestart').onclick=()=>request('restart');
   $('groupSkip').onclick=()=>request('skip');
   slider.onchange=()=>{request('seek',Number(slider.value));slider.blur();};
   $('resync151').onclick=()=>{
-    context.resume().catch(()=>{});blocked=false;manual=true;
+    context?.resume().catch(()=>{});blocked=false;manual=true;
     if(latest?.videoId){manual=false;yt.resync();}
     else if(latest)transport(latest);
   };
@@ -61,26 +76,33 @@ function followStage(channel){
     if(document.activeElement!==slider){
       slider.max=m.duration||1;slider.value=m.time||0;
     }
+    panel.hidden=!playing||!!m.videoId;
     $('resync151').hidden=!playing||!!m.videoId;
     const start=m.youtubeStart||m.startAt;
     $('syncHint').textContent=!m.entry?'':start>clock.now()?'同步倒數 '+Math.ceil((start-clock.now())/1000)+' 秒':m.needsWindow?'請房主先在電腦開啟 YouTube 播放器':
       m.control151?'共同控制 · 會同步至全房':'由房主控制播放';
     if(now-lastStats<850)return;
     lastStats=now;
+    if(!panel.hidden)$('events152').textContent=(native?'原生':'Web Audio')+
+      ' · 自動跳轉 '+corrections+' · 定位 '+counts.seeking+' · 變速 '+counts.ratechange+
+      ' · 等待 '+counts.waiting+' · 停滯 '+counts.stalled+' · 中斷 '+counts.interrupt;
     const d=m.videoId?yt.error():playing?err:null;
     const driftMs=Number.isFinite(d)&&!m.pending&&m.running?Math.round(Math.abs(d)*1000):null;
     const rtt=clock.rtt===null?null:Math.round(clock.rtt);
     $('syncMetrics').textContent='網路來回 '+(rtt===null?'量測中':rtt+' ms')+
       ' · '+(driftMs===null?'播放誤差 —':'誤差 '+driftMs+' ms')+
-      (driftMs===null?'':driftMs<100?' · 已同步':' · 校正中');
+      (driftMs===null?'':driftMs<100?' · 已同步':m.videoId?' · 校正中':
+        mode.value==='off'?' · 手動同步':audio.playbackRate!==1?' · 微調中':' · 有時間差');
     if(rtt!==null&&m.entry)post({op:'stats151',entry:m.entry,rtt,drift:driftMs});
   }
-  const context=accompanimentOutput(audio).context;
-  context.resume().catch(()=>{});
+  const context=native?null:accompanimentOutput(audio).context;
+  context?.resume().catch(()=>{});
   function checkSound(){
-    if(context.state!=='running'&&playing&&!closed)$('listen').hidden=false;
+    if(context&&context.state!=='running'&&playing&&!closed){
+      interrupted();$('listen').hidden=false;
+    }
   }
-  context.onstatechange=checkSound;
+  if(context)context.onstatechange=checkSound;
   let closed=false,incoming,playing,latest,started,schedule,seek,blocked=false,lastPacket=0;
   function post(data){
     if(!closed&&channel.readyState==='open')channel.send(JSON.stringify(data));
@@ -152,10 +174,12 @@ function followStage(channel){
     const asset=assets.get(m.entry);
     if(!m.localReady||!asset?.url){if(playing)stop();return;}
     if(playing!==asset){
-      stop();playing=asset;audio.src=asset.url;audio.load();seek=null;blocked=false;
+      stop();corrections=cooldown=0;
+      for(const key in counts)counts[key]=0;
+      playing=asset;audio.src=asset.url;audio.load();seek=null;blocked=false;
     }
     if(audio.readyState<1)return;
-    if(m.pending){clearTimeout(schedule);schedule=launchAt=0;audio.pause();return;}
+    if(m.pending){clearTimeout(schedule);schedule=launchAt=0;if(!audio.paused)audio.pause();return;}
     const now=performance.now();
     if(m.running&&clock.now()-m.stamp>1000){err=null;return;}
     const target=m.time+(m.running?Math.max(0,clock.now()-m.stamp)/1000:0);
@@ -163,17 +187,30 @@ function followStage(channel){
     // A transient host buffer underrun must not repeatedly stop downloaded audio.
     if(m.playing&&!m.running&&!m.startAt&&started&&seek===m.seek&&!manual)return;
     const jump=manual||seek!==m.seek||!started;
-    if(jump||(!m.running&&Math.abs(err)>.05&&!audio.seeking)){
+    if(jump||(!m.running&&!audio.paused&&Math.abs(err)>.05&&!audio.seeking)){
       audio.currentTime=Math.min(target+priming,audio.duration||Infinity);
-      seek=m.seek;audio.playbackRate=1;started=true;manual=false;
-      drift=[];lastTune=now-400;
-    }else if(m.running&&!audio.seeking&&!audio.paused){
+      seek=m.seek;started=true;manual=false;resetTune(now);
+     }else if(!m.running||audio.seeking||audio.paused||audio.readyState<3||mode.value==='off'){
+      sustained=direction=0;drift=[];
+    }else if(mode.value==='smooth'){
+      // A discontinuity must persist in the same direction across fresh packets.
+      if(Math.abs(err)<1.2||now<cooldown||clock.count<3||document.hidden){
+        direction=sustained=0;
+      }else if(direction!==Math.sign(err)||now-lastSample>750){
+        direction=Math.sign(err);sustained=now;
+      }else if(now-sustained>=5000){
+        audio.currentTime=Math.min(target+priming,audio.duration||Infinity);
+        corrections++;cooldown=now+30000;resetTune(now);
+      }
+      lastSample=now;
+    }else{
       drift.push(err);if(drift.length>5)drift.shift();
-      if(drift.length===5&&now-lastTune>=900){
+      if(drift.length===5&&now-lastTune>=2500){
         const median=[...drift].sort((a,b)=>a-b)[2];
         const gap=Math.abs(median);
         // Only a sustained discontinuity warrants a hard reposition.
-        if(gap>.65&&drift.every(d=>Math.abs(d)>.6)&&audio.readyState>=3){
+        if(now>=cooldown&&gap>.65&&drift.every(d=>Math.sign(d)===Math.sign(median)&&Math.abs(d)>.6)){
+          corrections++;cooldown=now+15000;
           audio.currentTime=Math.min(target+priming,audio.duration||Infinity);
           audio.playbackRate=1;
         }else{
@@ -224,8 +261,12 @@ function followStage(channel){
     return c;
   }
   return {volume(v){audio.volume=v/100;yt.volume(v);},update,receive,bytes,position,caption,get local(){return !!playing;},
-    listen(){context.resume().catch(()=>{});blocked=false;if(latest?.running)play();},
-    close(){group.hidden=true;$('syncMetrics').textContent=$('syncHint').textContent='';closed=true;context.onstatechange=null;context.suspend().catch(()=>{});clearTimeout(timer);clearInterval(watch);stop();trim([]);yt.close();audio.onerror=null;$('syncState').textContent='';}};
+    listen(){context?.resume().catch(()=>{});blocked=false;if(latest?.running)play();},
+    close(){group.hidden=true;$('syncMetrics').textContent=$('syncHint').textContent='';closed=true;panel.hidden=true;mode.onchange=null;
+      for(const key in counts)audio.removeEventListener(key,observe);
+      audio.removeEventListener('pause',interrupted);
+      if(context){context.onstatechange=null;context.suspend().catch(()=>{});}
+      clearTimeout(timer);clearInterval(watch);stop();trim([]);yt.close();audio.onerror=null;$('syncState').textContent='';}};
 }
 
 // The official API exposes buffering, but no reliable ad boundary.

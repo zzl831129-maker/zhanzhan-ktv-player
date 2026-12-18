@@ -5,7 +5,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com; style-src 'self'; connect-src 'self' wss://broker.emqx.io:8084; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>詹詹 KTV · 手機點歌</title>
-<link rel="stylesheet" href="remote.css?v=15.1">
+<link rel="stylesheet" href="remote.css?v=15.2">
 <main>
 <header><span class="logo"></span><strong id="name">詹詹 KTV</strong><small id="role">手機點歌</small></header>
 <p id="status" role="status">正在連線…</p>
@@ -43,6 +43,14 @@
       <audio id="syncAudio" preload="auto"></audio>
       <small id="syncState" role="status"></small>
       <small id="syncMetrics"></small>
+      <div id="local152" hidden>
+        <label>本機伴奏 · V15.2<select id="mode152">
+          <option value="smooth">流暢優先（正常速度）</option>
+          <option value="off">關閉自動校正</option>
+          <option value="tight">精準同步（可微調速度）</option>
+        </select></label>
+        <small id="events152"></small>
+      </div>
       <div id="transport151" hidden>
         <input id="groupSeek" type="range" aria-label="共同播放進度" min="0" max="1" step="0.1">
         <div class="actions"><button id="groupPlay" class="primary">播放</button><button id="groupRestart">重唱</button><button id="groupSkip">下一首</button></div>
@@ -82,5 +90,5 @@
   <button id="refresh">更新歌庫</button></div>
 </div>
 </main>
-<script src="pair.js"></script><script src="stage.js"></script><script src="pitch.js?v=14"></script><script src="home.js?v=14"></script><script src="sync.js?v=15.1"></script><script src="live.js?v=15.1"></script><script src="mqtt.min.js"></script><script src="signal.js?v=14"></script><script src="join.js?v=14-resume"></script><script src="youtube.js?v=1"></script><script src="remote.js?v=15"></script>
+<script src="pair.js"></script><script src="stage.js"></script><script src="pitch.js?v=14"></script><script src="home.js?v=14"></script><script src="sync.js?v=15.2"></script><script src="live.js?v=15.2"></script><script src="mqtt.min.js"></script><script src="signal.js?v=14"></script><script src="join.js?v=14-resume"></script><script src="youtube.js?v=1"></script><script src="remote.js?v=15"></script>
 </html>
