@@ -5,7 +5,7 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com; style-src 'self'; connect-src 'self' wss://broker.emqx.io:8084; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>詹詹 KTV · 手機點歌</title>
-<link rel="stylesheet" href="remote.css?v=15.2">
+<link rel="stylesheet" href="remote.css?v=15.3">
 <main>
 <header><span class="logo"></span><strong id="name">詹詹 KTV</strong><small id="role">手機點歌</small></header>
 <p id="status" role="status">正在連線…</p>
@@ -44,7 +44,7 @@
       <small id="syncState" role="status"></small>
       <small id="syncMetrics"></small>
       <div id="local152" hidden>
-        <label>本機伴奏 · V15.2<select id="mode152">
+        <label>本機伴奏 · V15.3<select id="mode152">
           <option value="smooth">流暢優先（正常速度）</option>
           <option value="off">關閉自動校正</option>
           <option value="tight">精準同步（可微調速度）</option>
@@ -64,6 +64,11 @@
       </section>
       <div class="actions"><strong id="who">等待主唱</strong><button id="listen" class="primary">開始收聽</button></div>
       <label>收聽音量<input type="range" min="0" max="100" value="100" id="listenVolume"></label>
+      <div id="voice153" hidden>
+        <label>我的麥克風增益 <output id="gain153">125%</output><input type="range" id="boost153" min="100" max="200" step="5" value="125"></label>
+        <meter id="meter153" min="0" max="100" value="0" aria-label="主機收到的人聲"></meter>
+        <small id="mic153">尚未開麥</small>
+      </div>
       <button id="exitLive">離開歡唱</button>
     </div>
     <p id="ytNotice" hidden>僅在主機使用 YouTube 嵌入播放。YouTube 影片無法調整升降調、導唱或去人聲。</p><div id="host" hidden>
@@ -90,5 +95,5 @@
   <button id="refresh">更新歌庫</button></div>
 </div>
 </main>
-<script src="pair.js"></script><script src="stage.js"></script><script src="pitch.js?v=14"></script><script src="home.js?v=14"></script><script src="sync.js?v=15.2"></script><script src="live.js?v=15.2"></script><script src="mqtt.min.js"></script><script src="signal.js?v=14"></script><script src="join.js?v=14-resume"></script><script src="youtube.js?v=1"></script><script src="remote.js?v=15"></script>
+<script src="pair.js"></script><script src="stage.js"></script><script src="pitch.js?v=14"></script><script src="home.js?v=14"></script><script src="sync.js?v=15.3"></script><script src="live.js?v=15.3"></script><script src="mqtt.min.js"></script><script src="signal.js?v=14"></script><script src="join.js?v=14-resume"></script><script src="youtube.js?v=1"></script><script src="remote.js?v=15.3"></script>
 </html>

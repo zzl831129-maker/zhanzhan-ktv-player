@@ -113,7 +113,9 @@ function followStage(channel){
     timer=setTimeout(ping,clock.count<7?100:3000);
   }
   let timer=setTimeout(ping,0);
+  let stoppedAt=null,held=false;
   function stop(){
+    stoppedAt=null;held=false;
     clearTimeout(schedule);schedule=launchAt=0;started=false;playing=null;err=null;drift=[];
     audio.pause();audio.removeAttribute('src');audio.load();audio.playbackRate=1;
   }
@@ -179,14 +181,23 @@ function followStage(channel){
       playing=asset;audio.src=asset.url;audio.load();seek=null;blocked=false;
     }
     if(audio.readyState<1)return;
-    if(m.pending){clearTimeout(schedule);schedule=launchAt=0;if(!audio.paused)audio.pause();return;}
+    if(m.pending){stoppedAt=null;held=false;clearTimeout(schedule);schedule=launchAt=0;if(!audio.paused)audio.pause();return;}
     const now=performance.now();
     if(m.running&&clock.now()-m.stamp>1000){err=null;return;}
     const target=m.time+(m.running?Math.max(0,clock.now()-m.stamp)/1000:0);
     err=target-position();
-    // A transient host buffer underrun must not repeatedly stop downloaded audio.
-    if(m.playing&&!m.running&&!m.startAt&&started&&seek===m.seek&&!manual)return;
-    const jump=manual||seek!==m.seek||!started;
+    // Tolerate brief underruns, then hold once at the last authoritative position.
+    const stalled=m.playing&&!m.running&&!m.startAt&&started&&seek===m.seek&&!manual;
+    if(stalled){
+      stoppedAt??=now;
+      if(held||now-stoppedAt<2000)return;
+      held=true;clearTimeout(schedule);schedule=launchAt=0;
+      if(!audio.paused)audio.pause();
+      audio.currentTime=Math.min(target+priming,audio.duration||Infinity);
+      resetTune(now);return;
+    }
+    const jump=held||manual||seek!==m.seek||!started;
+    stoppedAt=null;held=false;
     if(jump||(!m.running&&!audio.paused&&Math.abs(err)>.05&&!audio.seeking)){
       audio.currentTime=Math.min(target+priming,audio.duration||Infinity);
       seek=m.seek;started=true;manual=false;resetTune(now);
@@ -244,6 +255,7 @@ function followStage(channel){
     $('syncState').textContent=m.videoId?'YouTube 嵌入播放':!m.entry?'':
       blocked?'請點「開始收聽」':item?.fallback?'主機混音備援':
       item?.bytes&&!item.url?'下載中 '+progress(item):
+      held?'等待主機恢復 · '+(m.fault153||'播放暫停'):
       m.pending?'等待同步開播':playing?'本機同步 · 下載 100%'+(next?.bytes&&!next.url?' · 下一首 '+progress(next):''):'主機混音';
   }
   const watch=setInterval(()=>{
@@ -261,7 +273,7 @@ function followStage(channel){
     return c;
   }
   return {volume(v){audio.volume=v/100;yt.volume(v);},update,receive,bytes,position,caption,get local(){return !!playing;},
-    listen(){context?.resume().catch(()=>{});blocked=false;if(latest?.running)play();},
+    listen(){context?.resume().catch(()=>{});blocked=false;if(latest?.running&&!held)play();},
     close(){group.hidden=true;$('syncMetrics').textContent=$('syncHint').textContent='';closed=true;panel.hidden=true;mode.onchange=null;
       for(const key in counts)audio.removeEventListener(key,observe);
       audio.removeEventListener('pause',interrupted);

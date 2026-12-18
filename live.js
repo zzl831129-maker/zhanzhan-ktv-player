@@ -25,6 +25,11 @@ function sharedStage(channel){
     try{await scene.requestFullscreen();}catch{scene.classList.toggle('large');}
   };
   $('exitLive').onclick=()=>{automatic?.stop();connection.close();disconnected();};
+  $('boost153').oninput=()=>{
+    const value=Number($('boost153').value);
+    $('gain153').textContent=value+'%';
+    send('gain153',{value});
+  };
   function muted(){
     microphone?.getTracks().forEach(t=>t.stop());microphone=null;
     $('mic').textContent='啟用手機麥克風';
@@ -38,6 +43,12 @@ function sharedStage(channel){
     $('who').textContent=msg.you+' · '+(msg.chorus?'全員合唱':allowed?'輪到你主唱':msg.lead+' 主唱');
     $('transfer').textContent=msg.count+' 位在線 · '+(msg.running?'演唱中':'等待播放');
     $('elapsed').textContent=Math.floor(msg.time/60)+':'+String(Math.floor(msg.time%60)).padStart(2,'0');
+    $('voice153').hidden=!allowed||msg.level153==null;
+    const track=microphone?.getAudioTracks()[0];
+    const enabled=track?.readyState==='live';
+    $('meter153').value=enabled?msg.level153||0:0;
+    $('mic153').textContent=!enabled?'尚未開麥':track.muted?'裝置暫停收音':
+      '主機收到 '+msg.level153+'% · '+(msg.level153>=95?'請降低增益':msg.level153?'收音中':'等待聲音');
     sync.update(msg);
     if(!sync.local)paint(msg.entry,msg.caption);
   }
@@ -56,6 +67,7 @@ function sharedStage(channel){
     c?.fill?.forEach(([,v],i)=>el.children[i].style.setProperty('--fill',v+'%'));
   }
   function close(){
+    $('voice153').hidden=true;$('boost153').value=125;$('gain153').textContent='125%';
     clearInterval(repaint);sync.close();closed=true;muted();$('chatLog').replaceChildren();video.pause();video.srcObject=null;
     scene.classList.remove('large');
     if(document.fullscreenElement===scene)document.exitFullscreen();
