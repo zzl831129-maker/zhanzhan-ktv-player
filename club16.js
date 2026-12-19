@@ -14,6 +14,11 @@ function partyPanel16(host,dispatch){
     const b=node('button',cls,text);b.type='button';b.onclick=click;return b;
   }
   let state,tab='home',selected=new Set(),rev=-1;
+  const tools=row('tools163'),extra=node('div','extra163');
+  function drawer(name=''){
+    root.dataset.drawer=root.dataset.drawer===name?'':name;
+    stickers.hidden=root.dataset.drawer!=='stickers';
+  }
   const act=(op,value)=>dispatch(op,value,state?.revision);
   const seatBox=node('div','c16-members'),content=node('div','c16-pane'),notice=node('small','c16-error');
   notice.setAttribute('role','status');
@@ -30,7 +35,7 @@ function partyPanel16(host,dispatch){
   const chat=$('chatBox'),anchor=document.createComment('party-chat');
   if(chat)chat.before(anchor);
   function restore(){if(chat&&anchor.parentNode&&anchor.nextSibling!==chat)anchor.after(chat);}
-  function switchTo(id){if(id==='table'&&tab!==id)activeEntry=false;tab=id;selected.clear();render();}
+  function switchTo(id){if(id==='table'&&tab!==id)activeEntry=false;drawer();tab=id;selected.clear();render();}
   for(const [key,label] of [['home','聚會'],['chat','聊天'],['table','牌桌'],['song','KTV']]){
     const b=button(label,()=>{
       if(key==='song'){
@@ -41,7 +46,7 @@ function partyPanel16(host,dispatch){
     });
     b.dataset.view=key;tabs.append(b);
   }
-  emoji.forEach((f,i)=>bar.append(button(f,()=>act('emoji',i))));
+  emoji.forEach((f,i)=>bar.append(button(f,()=>{drawer();act('emoji',i);})));
   const scoreBox=node('div','points161'),scoreInfo=node('div','score161-info'),scoreDetail=node('div','score161-detail');
   const board=node('div'),history=node('div'),rulesBox=node('div'),settings=node('form','score161-settings');
   const digits=n=>n.toLocaleString('zh-TW'),diff=n=>(n>0?'+':'')+digits(n);
@@ -108,32 +113,91 @@ function partyPanel16(host,dispatch){
   const jokes=[
     ['我就爛','roll'],['這張誰打的啦','rage'],['我在聽牌，你在聽歌','sweat'],['先別胡，我媽來電','panic'],
     ['口袋只剩空氣','sweat'],['我沒放銃，是手滑','panic'],['這副牌想離職','roll'],['再一把就睡，真的','rage'],
-    ['原唱先別唱，我來','rage'],['高音離家出走','panic'],['走音是我的特色','roll'],['好聽到忘記摸牌','sweat']
+    ['原唱先別唱，我來','rage'],['高音離家出走','panic'],['走音是我的特色','roll'],['好聽到忘記摸牌','sweat'],
+    ['笑到翻桌','hop163','😂'],['氣到冒火','fire163','😡'],['小丑竟是我','spin163','🤡'],
+    ['又放槍了','cry163','🥲'],['這什麼爛牌','drop163','💩'],['就是這麼強','cool163','😎']
   ];
   const stickers=node('div','c161-stickers'),stickerZone=node('div','c161-zone');
   stickers.hidden=true;
   function sticker(i){
-    const [text,mood]=jokes[i];
+    const [text,mood,icon]=jokes[i];
+    if(icon)return row('c161-joke '+mood,node('span','face163',icon),node('strong','',text));
     const face=row('c161-face',node('i'),node('i'),node('b'));
     return row('c161-joke '+mood,face,node('strong','',text));
   }
-  const pick=button('貼圖',()=>{stickers.hidden=!stickers.hidden;});
+  const pick=button('貼圖',()=>drawer('stickers'));
   jokes.forEach(([text],i)=>{
-    const b=button('',()=>{stickers.hidden=true;act('sticker',i);});
+    const b=button('',()=>{drawer();act('sticker',i);});
     b.setAttribute('aria-label',text);b.append(sticker(i));stickers.append(b);
   });
   bar.append(pick);
+  let ticker,until=0,lastTurn='',lastResult='',lastOne='';
+  function flash(target,bubble){
+    bubble.classList.add('pop163');
+    (target===reactions?stickerZone:reactions).replaceChildren();
+    target.replaceChildren(bubble);
+    setTimeout(()=>bubble.remove(),1500);
+  }
+  function autoSwitch(){
+    const on=state.auto!==false;
+    return button(on?'暫停續局':'開啟續局',()=>act('auto',!on));
+  }
+  function endPanel(g){
+    const final=state.score.latest;
+    const box=node('section','end163');
+    const heading=g.winner==null?'流局':g.kind==='big'?'出完手牌！':g.me===g.payer?'放槍！':g.payer==null?'自摸！':'胡牌！';
+    const title=node('strong','win163',heading);
+    const result=record(final),left=node('strong','left163');
+    const tick=()=>{
+      const away=g.seats.find(s=>!s.online);
+      left.textContent=away?'等候 '+away.name+' 回座':state.counting?'下一局倒數 '+Math.max(0,Math.ceil((until-performance.now())/1000))+' 秒':'房主已暫停續局';
+    };
+    tick();
+    if(state.counting)ticker=setInterval(tick,200);
+    box.append(title,result,left);
+    if(host){
+      const go=button('立即開始',()=>act('next'),'primary');
+      go.disabled=g.seats.some(s=>!s.online);
+      box.append(row('c16-play',go,autoSwitch()),button('回到牌桌',()=>act('reset')));
+    }
+    box.append(button('回聚會大廳',()=>switchTo('home')));
+    content.append(row('shade163',box));
+    const rows=[...result.querySelectorAll('.score161-line')];
+    if(rows[g.winner])rows[g.winner].classList.add('won163');
+    if(lastResult===final.number)return;
+    lastResult=final.number;
+    box.classList.add('settle163');
+    if(g.winner!=null){
+      clack(1.45);
+      requestAnimationFrame(()=>{
+        if(!box.isConnected||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+        const dest=rows[g.winner];
+        rows.forEach((r,i)=>{
+          if(final.rows[i].change>=0)return;
+          for(let k=0;k<4;k++){
+            const coin=node('i','chip163');r.append(coin);
+            const dy=dest.offsetTop-r.offsetTop;
+            const a=coin.animate([{transform:'translate(0,0) scale(.65)',opacity:0},
+              {transform:'translate(-45px,'+(dy*.48-28)+'px)',opacity:1,offset:.45},
+              {transform:'translate(-4px,'+dy+'px) scale(.9)',opacity:0}],{duration:740,delay:210+90*k+i*65});
+            a.onfinish=()=>coin.remove();
+          }
+        });
+      });
+    }
+  }
   function showSticker(m){
     if(!Number.isInteger(m.sticker)||!jokes[m.sticker])return;
     const bubble=row('c161-bubble',node('small','',m.name),sticker(m.sticker));
-    stickerZone.replaceChildren(bubble);setTimeout(()=>bubble.remove(),2900);
+    flash(stickerZone,bubble);
     const log=$('chatLog');
     if(log){
       const line=node('p');line.append(node('strong','',m.name+'　'),sticker(m.sticker));
       log.append(line);if(log.children.length>80)log.firstChild.remove();log.scrollTop=log.scrollHeight;
     }
   }
-  root.replaceChildren(title,seatBox,tabs,scoreBox,content,notice,icons,stickers,bar,stickerZone,voice,reactions);
+  tools.append(button('表情',()=>drawer('bar')),button('貼圖',()=>drawer('stickers')),button('語音',()=>drawer('voice')),button('選單',()=>drawer('menu')));
+  root.replaceChildren(title,seatBox,tabs,scoreBox,content,notice,icons,stickers,bar,stickerZone,voice,reactions,extra,tools);
   function syncVoice(){
     const mic=$(host?'shareVoice':'mic');
     talk.textContent=mic.textContent.includes('關閉')?'關麥':'開麥';
@@ -189,6 +253,7 @@ function partyPanel16(host,dispatch){
         for(let j=0;j<s.count;j++)pile.append(node('i'));
         seat.append(pile);
       }
+      if(s.count===1)seat.classList.add('one163');
       board.append(seat);
     });
     const middle=row('p162-center');
@@ -209,7 +274,7 @@ function partyPanel16(host,dispatch){
     top.append(head,board,row('mj161-strip',node('strong','',message),node('small','',g.last?g.note:'手牌依大小排列')));
     content.append(top);
     if(deal){rustle(10);deal=false;}
-    if(!activeEntry){activeEntry=true;requestAnimationFrame(()=>{if(top.isConnected)top.scrollIntoView({block:'start'});});}
+    if(!activeEntry&&!compact163()){activeEntry=true;requestAnimationFrame(()=>{if(top.isConnected)top.scrollIntoView({block:'start'});});}
   }
   function mahjongActions(g,actions,hand,offline){
     const dock=row('m162-dock'),drawer=row('m162-options'),tipList=row('m162-waits');
@@ -231,7 +296,7 @@ function partyPanel16(host,dispatch){
       const b=button(name,()=>{
         if(!kind){showTips=!showTips;drawer.replaceChildren();b.setAttribute('aria-pressed',String(showTips));present();return;}
         if(choices.length===1){choices[0].click();return;}
-        drawer.replaceChildren(...choices);
+        drawer.replaceChildren(...(drawer.children.length?[]:choices));
       },'m162-bubble');
       b.disabled=kind?offline||!choices.length:!opts.length;
       if(!kind)b.setAttribute('aria-pressed',String(showTips));
@@ -245,7 +310,7 @@ function partyPanel16(host,dispatch){
   function jade(g,message){
     const mine=g.me>=0,base=mine?g.me:0;
     const table=node('div','mj161-board');
-    const head=row('mj161-head',node('strong','','十六張麻將'),node('small','',state.score?'東風圈 · 底 '+state.score.rules.base+' 台 '+state.score.rules.tai:'東風圈 · 東家莊'),button(soundOn?'牌聲 開':'牌聲 關',toggleSound));
+    const head=row('mj161-head',node('strong','','十六張麻將'),node('small','',state.score?'東南西北'[g.wind||0]+'風'+(g.streak?' 連'+g.streak+'拉'+g.streak:'')+' · 底 '+state.score.rules.base+' 台 '+state.score.rules.tai:'東風圈 · 東家莊'),button(soundOn?'牌聲 開':'牌聲 關',toggleSound));
     const wall=row('mj161-wall');
     const fresh=g.last&&lastDiscard!==JSON.stringify([g.last,g.seats.map(s=>s.river.length)]);
     if(fresh){
@@ -253,9 +318,9 @@ function partyPanel16(host,dispatch){
       clack(.95);
     }
     for(let rel=0;rel<4;rel++){
-      const i=(base+rel)%4,s=g.seats[i],wind='東南西北'[i];
+      const i=(base+rel)%4,s=g.seats[i],wind='東南西北'[(i+4-(g.dealer||0))%4];
       const side=node('div','mj161-edge side'+rel+(i===g.turn?' lit':''));
-      const tag=row('mj161-tag',node('b','',wind),node('strong','',s.name+(i===g.me?' · 我':'')),node('small','',s.online?(i===0?'莊 ':'')+(s.flowers.length?'花'+s.flowers.length:''): '離線'));
+      const tag=row('mj161-tag',node('b','',wind),node('strong','',s.name+(i===g.me?' · 我':'')),node('small','',s.online?(i===(g.dealer||0)?'莊 ':'')+(s.flowers.length?'花'+s.flowers.length:''): '離線'));
       const portrait=node('span','mj161-portrait',s.bot?'🤖':faces[s.avatar??i]);
       tag.prepend(portrait);
       if(s.points!=null)tag.append(node('em','',digits(s.points)));
@@ -283,7 +348,7 @@ function partyPanel16(host,dispatch){
     const center=row('mj161-compass',node('small','','餘牌'),node('strong','',String(g.remaining)));
     for(let i=0;i<4;i++){
       const who=(base+i)%4;
-      center.append(node('b','wind'+i+(who===g.turn?' active':''),'東南西北'[who]));
+      center.append(node('b','wind'+i+(who===g.turn?' active':''),'東南西北'[(who+4-(g.dealer||0))%4]));
     }
     table.append(wall,center);
     const tip=row('mj161-strip',node('strong','',message));
@@ -291,7 +356,7 @@ function partyPanel16(host,dispatch){
     else tip.append(node('small','',g.note));
     const top=row('c16-felt mj161',head,table,tip);
     content.append(top);
-    if(!activeEntry){
+    if(!activeEntry&&!compact163()){
       activeEntry=true;
       requestAnimationFrame(()=>{if(top.isConnected)top.scrollIntoView({block:'start'});});
     }
@@ -315,7 +380,7 @@ function partyPanel16(host,dispatch){
   }
   function rules(mj){
     const e=node('details');e.append(node('summary','','本桌規則'),node('p','',mj?
-      '台灣十六張・東家起手 17 張，五組面子一對將。可吃、碰、明暗槓、加槓、搶槓胡、自摸，花牌自動補牌。胡優先，再碰槓、吃，同級依座次。尾留 16 張。東風單局簡易計台。莊家、自摸、門清、搶槓、每張正花、圈風刻、門風刻及每組三元刻各一台，槓視同刻。無特殊胡型、過水及連莊。':
+      '台灣十六張・東家起手 17 張，五組面子一對將。可吃、碰、明暗槓、加槓、搶槓胡、自摸，花牌自動補牌。胡優先，再碰槓、吃，同級依座次。尾留 16 張。莊家胡牌或流局就續莊，其他人胡牌就換下家坐莊。每換四次換圈風。莊家收付加 1 台，每連一次再加 2 台。自摸、門清、搶槓、每張正花、圈風刻、門風刻及每組三元刻各一台，槓視同刻。無特殊胡型及過水。':
       '梅花 3 先出，首手須含梅花 3。三人各發 17 張，梅花 3 持有人拿暗補牌。若補牌是梅花 3 則由方塊 3 持有人拿取，3 最小、2 最大。花色由小到大為 ♣ ♦ ♥ ♠。可出單張、對子、三條或五張。五張由小到大為順子、葫蘆、鐵支、同花順。順子限 3 至 A。須同張數壓牌，其他人都過牌後重新領出。每局發完 52 張。起手 13、17、18、26 張的兩倍門檻為 8、11、12、16 張，三倍門檻為 10、14、14、20 張，全剩四倍。'));
     return e;
   }
@@ -324,7 +389,18 @@ function partyPanel16(host,dispatch){
     const message=g.over||(offline?'等待 '+offline.name+' 回座':g.waiting?(g.moves.length?'請選擇回應':'等待其他玩家回應'):
       g.me===g.turn?'輪到你了':'輪到 '+g.seats[g.turn].name);
     if(mj)jade(g,message);else poker(g,message);
-    if(g.over&&state.score?.latest)content.append(record(state.score.latest));
+    if(g.over&&state.score?.latest){endPanel(g);return;}
+    const current=g.me>=0&&g.moves.length>0&&!offline;
+    if(current){
+      content.querySelector('.mj161-strip').classList.add('turn163');
+      if(!lastTurn)clack(1.65);
+    }
+    lastTurn=current;
+    if(!mj&&g.last&&g.seats[g.last.by].count===1){
+      const who=g.seats[g.last.by];
+      content.querySelector('.mj161-strip small').textContent=who.name+' 剩最後一張！';
+      if(lastOne!==g.last.by){lastOne=g.last.by;clack(1.35);}
+    }
     if(mine){
       const hand=row('c16-cards c16-hand');
       const actions=row('c16-play');
@@ -378,14 +454,20 @@ function partyPanel16(host,dispatch){
       }
     }else content.append(node('p','','觀戰中 · 下一局可入座'));
     content.append(rules(mj));
-    if(host)content.append(button(g.over?'回到牌桌':'結束本局',()=>{
+    if(host)content.append(autoSwitch(),button('結束本局',()=>{
       if(g.over||confirm('結束這一局並清空所有手牌？'))act('reset');
     }));
   }
+  function compact163(){return matchMedia('(max-width:760px), (max-height:540px) and (max-width:1024px)').matches;}
   function render(){
     if(!state)return;
+    clearInterval(ticker);
     root.hidden=false;
     const {people,me,game}=state;
+    const playing=tab==='table'&&!!game;
+    root.classList.toggle('play163',playing);
+    root.classList.toggle('mj163',playing&&game.kind==='mahjong');
+    if(!playing)extra.replaceChildren();
     badge.textContent=people.filter(p=>p.online).length+' 人 · 私人房';
     const roster=JSON.stringify(people);
     if(roster!==seatBox.dataset.roster){
@@ -406,7 +488,10 @@ function partyPanel16(host,dispatch){
     if(tab==='home'){
       const go=button(game?(game.kind==='big'?'回到大老二':'回到麻將'):'大老二 · 麻將',()=>switchTo('table'),'c16-feature');
       content.append(row('c16-menu',button('語音聊天室',()=>switchTo('chat'),'c16-feature'),go));
-    }else if(game)drawGame(game);
+    }else if(game){
+      drawGame(game);
+      extra.replaceChildren(...content.querySelectorAll(':scope > details,:scope > button'));
+    }
     else{
       content.append(node('strong','','已入座 '+seated+' / 4'));
       const cap=state.bigSize||4;
@@ -419,6 +504,7 @@ function partyPanel16(host,dispatch){
       content.append(node('p','','房主設定大老二人數，空位由電腦補到指定人數。麻將固定四人。未入座可觀戰。'));
       content.append(button(people[me].ready?'離座':'入座準備',()=>act('seat'),'primary'));
       if(host)content.append(row('c16-play',button('開局 · 大老二',()=>act('start','big')),button('開局 · 麻將',()=>act('start','mahjong'))));
+      if(host)content.append(button(state.auto===false?'自動續局 關':'自動續局 開',()=>act('auto',state.auto===false)));
       content.append(button(soundOn?'牌聲 開':'牌聲 關',toggleSound),rules(false),rules(true));
     }
   }
@@ -427,16 +513,21 @@ function partyPanel16(host,dispatch){
     if(m.sticker!=null){showSticker(m);return;}
     if(m.ledger){if(state){state.score=m.ledger;renderScore();}return;}
     if(m.emoji!=null){
-      const e=node('span','',m.name+' '+emoji[m.emoji]);reactions.append(e);
-      if(reactions.children.length>3)reactions.firstChild.remove();
-      setTimeout(()=>e.remove(),2300);return;
+      if(emoji[m.emoji])flash(reactions,row('react163',node('small','',m.name),node('b','',emoji[m.emoji])));
+      return;
     }
     notice.textContent='';
     if(rev!==m.revision){selected.clear();showTips=false;rev=m.revision;}
-    if(!state?.game&&m.game){deal=m.game.kind==='big';lastPlay='';tab='table';lastDraw=lastDiscard='';activeEntry=false;}
+    if(m.game&&(!state?.game||m.round!==state.round)){
+      deal=m.game.kind==='big';lastPlay='';lastTurn=false;lastOne='';drawer();
+      if(!state?.game){tab='table';activeEntry=false;}
+      lastDraw=lastDiscard='';
+    }
+    if(m.game?.over)drawer();
+    until=performance.now()+(m.nextMs??8000);
     state=m;renderScore();render();
   }
-  return {show,close(){sound?.close().catch(()=>{});observer.disconnect();restore();root.replaceChildren();root.hidden=true;}};
+  return {show,close(){clearInterval(ticker);sound?.close().catch(()=>{});observer.disconnect();restore();root.replaceChildren();root.classList.remove('play163');root.hidden=true;}};
 }
 
 
