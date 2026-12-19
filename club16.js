@@ -42,7 +42,98 @@ function partyPanel16(host,dispatch){
     b.dataset.view=key;tabs.append(b);
   }
   emoji.forEach((f,i)=>bar.append(button(f,()=>act('emoji',i))));
-  root.replaceChildren(title,seatBox,tabs,content,notice,icons,bar,voice,reactions);
+  const scoreBox=node('div','points161'),scoreInfo=node('div','score161-info'),scoreDetail=node('div','score161-detail');
+  const board=node('div'),history=node('div'),rulesBox=node('div'),settings=node('form','score161-settings');
+  const digits=n=>n.toLocaleString('zh-TW'),diff=n=>(n>0?'+':'')+digits(n);
+  const toggleScore=button('排行榜・戰績',()=>{
+    scoreDetail.hidden=!scoreDetail.hidden;
+    toggleScore.setAttribute('aria-expanded',String(!scoreDetail.hidden));
+  });
+  const balance=node('strong','score161-balance');
+  scoreDetail.hidden=true;
+  scoreBox.append(row('score161-head',balance,toggleScore),scoreInfo,scoreDetail);
+  scoreDetail.append(node('small','','純娛樂點數 · 不兌現 · 可負分 · 關房清空'),rulesBox,board,history);
+  const fields={};
+  if(host){
+    for(const [k,title] of [['start','起始點數'],['big','大老二每張'],['base','麻將底分'],['tai','每台點數']]){
+      const label=node('label','',title),input=node('input');
+      input.type='number';input.min=1;input.max=k==='start'?1000000:10000;
+      input.id='score161-'+k;input.step=1;input.required=true;input.inputMode='numeric';
+      fields[k]=input;label.append(input);settings.append(label);
+    }
+    const save=node('button','primary','套用設定');save.type='submit';settings.append(save);
+    settings.onsubmit=e=>{
+      e.preventDefault();
+      act('settings',Object.fromEntries(Object.entries(fields).map(([k,f])=>[k,f.valueAsNumber])));
+    };
+    rulesBox.append(settings);
+  }
+  const explain=node('p');rulesBox.append(explain);
+  function record(entry){
+    const box=node('div','score161-record');
+    box.append(node('strong','','第 '+entry.number+' 局 · '+(entry.kind==='big'?'大老二':'麻將')),
+      node('p','',entry.title),node('small','',entry.formula));
+    for(const r of entry.rows)box.append(row('score161-line',node('span','',r.name+' '+r.why),
+      node('b',r.change<0?'lost':'',diff(r.change)),node('small','','餘 '+digits(r.balance))));
+    return box;
+  }
+  let previousRules='';
+  function renderScore(){
+    const s=state.score;
+    scoreBox.hidden=!s;
+    if(!s)return;
+    const r=s.rules,txt=JSON.stringify(r);
+    balance.textContent='我的籌碼　'+digits(s.balance);
+    scoreInfo.textContent='麻將 底 '+digits(r.base)+' ／ 台 '+digits(r.tai)+'　大老二 每張 '+digits(r.big);
+    if(host){
+      settings.hidden=!!state.game;
+      if(txt!==previousRules)for(const k in fields)fields[k].value=r[k];
+      fields.start.disabled=s.count>0;
+    }
+    previousRules=txt;
+    explain.textContent='起始 '+digits(r.start)+' 點。'+(state.game?'本局設定已鎖定。':s.count?'首局結算後起始點數固定。':'')+
+      '麻將每家付底＋台數 × 每台點數，放銃一家付，自摸三家付。大老二剩 1–7 張照算、8–9 張兩倍、10–12 張三倍、13 張四倍。';
+    board.replaceChildren(node('strong','','即時排行 · '+s.count+' 局'));
+    s.ranking.forEach((a,i)=>board.append(row('score161-line',node('span','',(i+1)+'　'+a.name+(a.me?'（我）':'')+(a.online?'':' · 離席')),
+        node('small','',a.wins+' 勝 / '+a.rounds+' 局'),node('b',a.net<0?'lost':'',digits(a.balance)+' ('+diff(a.net)+')'))));
+    history.replaceChildren(node('strong','','本房戰績'));
+    if(!s.count)history.append(node('p','','第一局結束後會顯示結算明細。'));
+    for(const h of s.rounds)history.append(record(h));
+    if(s.pages>1){
+      const prev=button('較新',()=>act('history',s.page-1)),next=button('較早',()=>act('history',s.page+1));
+      prev.disabled=s.page===0;next.disabled=s.page+1===s.pages;
+      history.append(row('c16-play',prev,node('small','',(s.page+1)+' / '+s.pages),next));
+    }
+  }
+  const jokes=[
+    ['我就爛','roll'],['這張誰打的啦','rage'],['我在聽牌，你在聽歌','sweat'],['先別胡，我媽來電','panic'],
+    ['口袋只剩空氣','sweat'],['我沒放銃，是手滑','panic'],['這副牌想離職','roll'],['再一把就睡，真的','rage'],
+    ['原唱先別唱，我來','rage'],['高音離家出走','panic'],['走音是我的特色','roll'],['好聽到忘記摸牌','sweat']
+  ];
+  const stickers=node('div','c161-stickers'),stickerZone=node('div','c161-zone');
+  stickers.hidden=true;
+  function sticker(i){
+    const [text,mood]=jokes[i];
+    const face=row('c161-face',node('i'),node('i'),node('b'));
+    return row('c161-joke '+mood,face,node('strong','',text));
+  }
+  const pick=button('貼圖',()=>{stickers.hidden=!stickers.hidden;});
+  jokes.forEach(([text],i)=>{
+    const b=button('',()=>{stickers.hidden=true;act('sticker',i);});
+    b.setAttribute('aria-label',text);b.append(sticker(i));stickers.append(b);
+  });
+  bar.append(pick);
+  function showSticker(m){
+    if(!Number.isInteger(m.sticker)||!jokes[m.sticker])return;
+    const bubble=row('c161-bubble',node('small','',m.name),sticker(m.sticker));
+    stickerZone.replaceChildren(bubble);setTimeout(()=>bubble.remove(),2900);
+    const log=$('chatLog');
+    if(log){
+      const line=node('p');line.append(node('strong','',m.name+'　'),sticker(m.sticker));
+      log.append(line);if(log.children.length>80)log.firstChild.remove();log.scrollTop=log.scrollHeight;
+    }
+  }
+  root.replaceChildren(title,seatBox,tabs,scoreBox,content,notice,icons,stickers,bar,stickerZone,voice,reactions);
   function syncVoice(){
     const mic=$(host?'shareVoice':'mic');
     talk.textContent=mic.textContent.includes('關閉')?'關麥':'開麥';
@@ -92,6 +183,7 @@ function partyPanel16(host,dispatch){
     const message=g.over||(offline?'等待 '+offline.name+' 回座':g.waiting?(g.moves.length?'請選擇回應':'等待其他玩家回應'):
       g.me===g.turn?'輪到你了':'輪到 '+g.seats[g.turn].name);
     top.append(node('div','c16-turn',message));content.append(top);
+    if(g.over&&state.score?.latest)content.append(record(state.score.latest));
     if(mine){
       const hand=row('c16-cards c16-hand');
       const actions=row('c16-play');
@@ -164,6 +256,8 @@ function partyPanel16(host,dispatch){
   }
   function show(m){
     if(m.error){notice.textContent=m.error;return;}
+    if(m.sticker!=null){showSticker(m);return;}
+    if(m.ledger){if(state){state.score=m.ledger;renderScore();}return;}
     if(m.emoji!=null){
       const e=node('span','',m.name+' '+emoji[m.emoji]);reactions.append(e);
       if(reactions.children.length>3)reactions.firstChild.remove();
@@ -172,7 +266,7 @@ function partyPanel16(host,dispatch){
     notice.textContent='';
     if(rev!==m.revision){selected.clear();rev=m.revision;}
     if(!state?.game&&m.game)tab='table';
-    state=m;render();
+    state=m;renderScore();render();
   }
   return {show,close(){observer.disconnect();restore();root.replaceChildren();root.hidden=true;}};
 }
