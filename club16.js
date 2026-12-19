@@ -30,7 +30,7 @@ function partyPanel16(host,dispatch){
   const chat=$('chatBox'),anchor=document.createComment('party-chat');
   if(chat)chat.before(anchor);
   function restore(){if(chat&&anchor.parentNode&&anchor.nextSibling!==chat)anchor.after(chat);}
-  function switchTo(id){tab=id;selected.clear();render();}
+  function switchTo(id){if(id==='table'&&tab!==id)activeEntry=false;tab=id;selected.clear();render();}
   for(const [key,label] of [['home','聚會'],['chat','聊天'],['table','牌桌'],['song','KTV']]){
     const b=button(label,()=>{
       if(key==='song'){
@@ -143,12 +143,90 @@ function partyPanel16(host,dispatch){
   }
   const observer=new MutationObserver(syncVoice);
   observer.observe($(host?'shareVoice':'mic'),{attributes:true,childList:true,subtree:true});
+  let sound=null,soundOn=false,lastDraw='',lastDiscard='',activeEntry=false;
+  const tileName=x=>x<0?'牌背':x<27?(x%9+1)+'萬筒條'[Math.floor(x/9)]:'東南西北中發白春夏秋冬梅蘭竹菊'[x-27];
+  function clack(pitch=1){
+    if(!soundOn||sound?.state!=='running')return;
+    for(const [hz,amp,delay] of [[1320,.052,0],[760,.035,.005],[2750,.021,.012],[420,.04,.016]]){
+      const t=sound.currentTime+delay,osc=sound.createOscillator(),gain=sound.createGain();
+      osc.type='triangle';osc.frequency.setValueAtTime(hz*pitch,t);
+      osc.frequency.exponentialRampToValueAtTime(hz*pitch*.69,t+.043);
+      gain.gain.setValueAtTime(amp,t);gain.gain.exponentialRampToValueAtTime(.0001,t+.065);
+      osc.connect(gain).connect(sound.destination);osc.start(t);osc.stop(t+.07);
+    }
+  }
+  async function toggleSound(){
+    try{
+      if(!soundOn){sound??=new AudioContext();await sound.resume();}
+      soundOn=!soundOn;clack();render();
+    }catch{notice.textContent='這個瀏覽器未能啟用牌聲';}
+  }
+  function jade(g,message){
+    const mine=g.me>=0,base=mine?g.me:0;
+    const table=node('div','mj161-board');
+    const head=row('mj161-head',node('strong','','十六張麻將'),node('small','',state.score?'東風圈 · 底 '+state.score.rules.base+' 台 '+state.score.rules.tai:'東風圈 · 東家莊'),button(soundOn?'牌聲 開':'牌聲 關',toggleSound));
+    const wall=row('mj161-wall');
+    const fresh=g.last&&lastDiscard!==JSON.stringify([g.last,g.seats.map(s=>s.river.length)]);
+    if(fresh){
+      lastDiscard=JSON.stringify([g.last,g.seats.map(s=>s.river.length)]);
+      clack(.95);
+    }
+    for(let rel=0;rel<4;rel++){
+      const i=(base+rel)%4,s=g.seats[i],wind='東南西北'[i];
+      const side=node('div','mj161-edge side'+rel+(i===g.turn?' lit':''));
+      const tag=row('mj161-tag',node('b','',wind),node('strong','',s.name+(i===g.me?' · 我':'')),node('small','',s.online?(i===0?'莊 ':'')+(s.flowers.length?'花'+s.flowers.length:''): '離線'));
+      const portrait=node('span','mj161-portrait',s.bot?'🤖':faces[s.avatar??i]);
+      tag.prepend(portrait);
+      if(s.points!=null)tag.append(node('em','',digits(s.points)));
+      const back=row('mj161-hidden');
+      if(rel!==0||!mine)for(let j=0;j<s.count;j++)back.append(node('i',j===s.count-1&&g.turn===i&&s.count%3===2?'extra':''));
+      const melds=row('mj161-open');
+      for(const group of s.melds)melds.append(row('mj161-set',...group.map(x=>card(x,true))));
+      if(s.flowers.length)melds.append(row('mj161-set flowers',...s.flowers.map(x=>card(x,true))));
+      side.append(tag,back,melds);table.append(side);
+      const river=row('mj161-river river'+rel);
+      river.setAttribute('aria-label',wind+'家牌河');
+      if(s.river.length>18)river.classList.add('packed');
+      s.river.forEach((x,j)=>{
+        const c=card(x,true);
+        if(g.last?.by===i&&j===s.river.length-1&&g.last.cards[0]===x&&g.note.endsWith('打出')){
+          c.classList.add('last');if(fresh)c.classList.add('flight');
+        }
+        river.append(c);
+      });
+      table.append(river);
+      const run=row('mj161-stack side'+rel);
+      for(let j=0;j<Math.ceil((g.remaining-rel*2)/8);j++)run.append(node('i'));
+      wall.append(run);
+    }
+    const center=row('mj161-compass',node('small','','餘牌'),node('strong','',String(g.remaining)));
+    for(let i=0;i<4;i++){
+      const who=(base+i)%4;
+      center.append(node('b','wind'+i+(who===g.turn?' active':''),'東南西北'[who]));
+    }
+    table.append(wall,center);
+    const tip=row('mj161-strip',node('strong','',message));
+    if(g.last)tip.append(row('mj161-last',node('small','',g.note),card(g.last.cards[0],true)));
+    else tip.append(node('small','',g.note));
+    const top=row('c16-felt mj161',head,table,tip);
+    content.append(top);
+    if(!activeEntry){
+      activeEntry=true;
+      requestAnimationFrame(()=>{if(top.isConnected)top.scrollIntoView({block:'start'});});
+    }
+  }
   function card(x,mj,click){
     const suit=mj?Math.floor(x/9):x%4;
     const text=!mj?['3','4','5','6','7','8','9','10','J','Q','K','A','2'][x>>2]+'♦♣♥♠'[suit]:x<0?'背':x<27?
       String(x%9+1)+'萬筒條'[suit]:Array.from('東南西北中發白春夏秋冬梅蘭竹菊')[x-27];
     const cls='c16-card '+(mj?'tile ':'')+(mj?(suit===0||x===31?'red':suit===2||x===32?'green':''):suit%2===0?'red':'');
-    return click?button(text,click,cls):node('span',cls,text);
+    const piece=click?button(text,click,cls):node('span',cls,text);
+    if(mj){
+      piece.setAttribute('aria-label',tileName(x));piece.title=tileName(x);
+      const hint=node('span','',tileName(x));hint.hidden=true;
+      piece.replaceChildren(hint,tileFace161(x));
+    }
+    return piece;
   }
   function rules(mj){
     const e=node('details');e.append(node('summary','','本桌規則'),node('p','',mj?
@@ -158,56 +236,57 @@ function partyPanel16(host,dispatch){
   }
   function drawGame(g){
     const mj=g.kind==='mahjong',mine=g.me>=0,offline=g.seats.find(s=>!s.online);
-    const top=node('div','c16-felt');
-    top.append(node('strong','',mj?'十六張麻將 · 餘 '+g.remaining+' 張':'大老二'));
-    const seats=row('c16-seats');
-    g.seats.forEach((s,i)=>{
-      const seat=node('div',i===g.turn?'hot':'');
-      seat.append(node('b','',(mj?'東南西北'[i]+' ':'')+s.name+(i===g.me?'（我）':'')),
-        node('small','',s.online?s.count+' 張'+(s.flowers.length?' · 花 '+s.flowers.length:''):'離線'));
-      if(mj&&s.melds.length)seat.append(node('div','',s.melds.map(t=>t.map(x=>card(x,true).textContent).join('')).join(' / ')));
-      seats.append(seat);
-    });
-    top.append(seats);
-    const center=row('c16-cards');
-    if(g.last){
-      center.append(node('small','',g.seats[g.last.by].name));
-      for(const x of g.last.cards)center.append(card(x,mj));
-    }
-    top.append(center,node('small','',g.note));
-    if(mj){
-      const river=node('details');river.append(node('summary','','牌河與花牌'));
-      for(const s of g.seats)river.append(node('p','',s.name+'　'+s.river.map(x=>card(x,true).textContent).join(' ')+'　'+s.flowers.map(x=>card(x,true).textContent).join(' ')));
-      top.append(river);
-    }
     const message=g.over||(offline?'等待 '+offline.name+' 回座':g.waiting?(g.moves.length?'請選擇回應':'等待其他玩家回應'):
       g.me===g.turn?'輪到你了':'輪到 '+g.seats[g.turn].name);
-    top.append(node('div','c16-turn',message));content.append(top);
+    if(mj)jade(g,message);
+    else{
+      const top=node('div','c16-felt');
+      top.append(node('strong','','大老二'));
+      const seats=row('c16-seats');
+      g.seats.forEach((s,i)=>{
+        const seat=node('div',i===g.turn?'hot':'');
+        seat.append(node('b','',s.name+(i===g.me?'（我）':'')),node('small','',s.online?s.count+' 張':'離線'));
+        seats.append(seat);
+      });
+      const center=row('c16-cards');
+      if(g.last)center.append(node('small','',g.seats[g.last.by].name),...g.last.cards.map(x=>card(x,false)));
+      top.append(seats,center,node('small','',g.note),node('div','c16-turn',message));content.append(top);
+    }
     if(g.over&&state.score?.latest)content.append(record(state.score.latest));
     if(mine){
       const hand=row('c16-cards c16-hand');
       const actions=row('c16-play');
       const movable=g.moves.includes(mj?'discard':'play');
       const refresh=()=>{
-        [...hand.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(selected.has(i))));
+        [...hand.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(selected.has(order[i]))));
         const go=actions.querySelector('.primary');
         if(go&&movable)go.disabled=!selected.size||!!offline;
       };
       const drawn=mj?g.hand.lastIndexOf(g.drawn):-1;
-      g.hand.forEach((x,i)=>{
+      const order=g.hand.map((_,i)=>i);
+      if(mj){
+        hand.classList.add('mj161-hand');
+        if(drawn>=0)order.push(order.splice(drawn,1)[0]);
+      }
+      const key=JSON.stringify([g.remaining,g.drawn,g.hand]);
+      order.forEach(i=>{
+        const x=g.hand[i];
         const b=card(x,mj,()=>{
           if(selected.has(i))selected.delete(i);
           else{if(mj)selected.clear();selected.add(i);}
           refresh();
         });
-        if(drawn===i)b.classList.add('drawn');
+        if(drawn===i){
+          b.classList.add('drawn');
+          if(key!==lastDraw){b.classList.add('arrived');if(soundOn)setTimeout(()=>clack(1.2),150);lastDraw=key;}
+        }
         b.disabled=!movable||!!offline;hand.append(b);
       });
       const labels={play:'出牌',discard:'打出',self:'自摸',hu:'胡牌',pass:'過',pong:'碰',kong:'明槓'};
       for(const move of g.moves){
         const x=Number(move.match(/\d+/)?.[0]);
-        const text=labels[move]||(move.startsWith('chi')?'吃 '+[x,x+1,x+2].map(v=>card(v,true).textContent).join(''):
-          (move.startsWith('dark')?'暗槓 ':'加槓 ')+card(x,true).textContent);
+        const text=labels[move]||(move.startsWith('chi')?'吃 '+[x,x+1,x+2].map(v=>tileName(v)).join(''):
+          (move.startsWith('dark')?'暗槓 ':'加槓 ')+tileName(x));
         const b=button(text,()=>{
           const cards=[...selected].map(i=>g.hand[i]);
           act(move,move==='play'?cards:move==='discard'?cards[0]:null);
@@ -215,6 +294,11 @@ function partyPanel16(host,dispatch){
         b.disabled=!!offline;actions.append(b);
       }
       refresh();content.append(hand,actions);
+      if(mj){
+        const log=node('details');log.append(node('summary','','四家牌河與花牌'));
+        for(const s of g.seats)log.append(node('p','',s.name+'　'+s.river.map(tileName).join(' ')+'　'+s.flowers.map(tileName).join(' ')));
+        content.append(log);
+      }
     }else content.append(node('p','','觀戰中 · 下一局可入座'));
     content.append(rules(mj));
     if(host)content.append(button(g.over?'回到牌桌':'結束本局',()=>{
@@ -265,8 +349,90 @@ function partyPanel16(host,dispatch){
     }
     notice.textContent='';
     if(rev!==m.revision){selected.clear();rev=m.revision;}
-    if(!state?.game&&m.game)tab='table';
+    if(!state?.game&&m.game){tab='table';lastDraw=lastDiscard='';activeEntry=false;}
     state=m;renderScore();render();
   }
-  return {show,close(){observer.disconnect();restore();root.replaceChildren();root.hidden=true;}};
+  return {show,close(){sound?.close().catch(()=>{});observer.disconnect();restore();root.replaceChildren();root.hidden=true;}};
+}
+
+
+// Original engraved tile faces. Only numeric tile identities enter this renderer.
+const tileArt161=new Map();
+function tileFace161(id){
+  if(tileArt161.has(id))return tileArt161.get(id).cloneNode(true);
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 64 88');svg.setAttribute('aria-hidden','true');
+  const ink='#122949',blue='#174886',red='#bd2030',jade='#007553',gold='#c48826',bone='#fff9e7';
+  function add(tag,attrs){
+    const e=document.createElementNS(svg.namespaceURI,tag);
+    for(const [key,value] of Object.entries(attrs))e.setAttribute(key,value);
+    svg.append(e);return e;
+  }
+  const line=(d,stroke,w=2,fill='none')=>add('path',{d,stroke,fill,'stroke-width':w,'stroke-linecap':'round','stroke-linejoin':'round'});
+  const circle=(cx,cy,r,fill)=>add('circle',{cx,cy,r,fill});
+  function letter(text,x,y,size,fill){
+    const e=add('text',{x,y,fill,'font-size':size,'text-anchor':'middle','font-weight':900,
+      'font-family':'DFKai-SB, BiauKai, KaiTi, PMingLiU, Noto Serif CJK TC, serif',stroke:fill,'stroke-width':.8});
+    e.textContent=text;
+  }
+  function flower(x,y,r,color){
+    for(let i=0;i<6;i++)circle(x+Math.cos(i*Math.PI/3)*r*.61,y+Math.sin(i*Math.PI/3)*r*.61,r*.34,color);
+    circle(x,y,r*.36,gold);circle(x,y,r*.16,bone);
+  }
+  const n=id%9+1;
+  if(id<0){
+    add('rect',{x:1,y:1,width:62,height:86,rx:5,fill:jade});
+    line('M32 14L54 44 32 74 10 44Z','#9cdeaf');flower(32,44,12,'#b7ebc9');
+  }else if(id<9){
+    letter('一二三四五六七八九'[id],32,39,43,ink);letter('萬',32,79,42,red);
+  }else if(id<27){
+    const dots=id<18;
+    const dot=(x,y,r,c)=>{
+      circle(x,y,r,c);circle(x,y,r*.76,bone);circle(x,y,r*.61,c);
+      if(r>10)flower(x,y,r*.52,bone);else circle(x,y,r*.23,bone);
+      circle(x,y,r*.13,red);
+    };
+    const bamboo=(x,y,h,c)=>{
+      const w=h*.44;
+      add('rect',{x:x-w*.42,y:y-h/2,width:w*.84,height:h,rx:w*.32,fill:c});
+      for(const d of [-.39,0,.39])add('rect',{x:x-w*.6,y:y+h*d-h*.052,width:w*1.2,height:h*.105,rx:1.2,fill:c});
+      line('M'+(x-w*.12)+' '+(y-h*.33)+'v'+h*.25+'m0 '+h*.14+'v'+h*.24,bone,1.25);
+    };
+    if(n===1&&dots){
+      dot(32,44,27,jade);dot(32,44,16,blue);circle(32,44,9,bone);flower(32,44,8,red);
+    }else if(n===1){
+      // A kingfisher perched on a bamboo shoot.
+      line('M10 75Q34 73 51 48M24 68Q10 62 6 51M20 70Q4 70 4 64',jade,3);
+      line('M26 56L27 68M35 57L37 62',gold,3);
+      line('M23 30Q14 35 21 49Q28 66 46 55L56 74L50 45Q48 30 35 25Z',jade,2,jade);
+      line('M25 33Q12 38 25 53Q35 61 40 53Q36 35 25 33',red,1,red);
+      line('M29 35Q42 28 50 56Q34 54 29 35Z',blue,2,blue);
+      line('M34 38Q39 45 45 50',bone,1.8);
+      circle(29,23,13,blue);circle(25,23,5,bone);circle(24,23,3,ink);
+      line('M17 22L3 28L19 28Z',gold,2,gold);
+      line('M32 15Q47 12 46 5M35 17Q51 18 54 12',jade,3);
+    }else{
+      const patterns=[[],[],[[1,0],[1,2]],[[0,0],[1,1],[2,2]],[[0,0],[2,0],[0,2],[2,2]],[[0,0],[2,0],[1,1],[0,2],[2,2]],
+        [[0,0],[2,0],[0,1],[2,1],[0,2],[2,2]],
+        [[1,0],[0,1],[1,1],[2,1],[0,2],[1,2],[2,2]],
+        [[0,0],[1,0],[2,0],[0,1],[2,1],[0,2],[1,2],[2,2]],
+        [[0,0],[1,0],[2,0],[0,1],[1,1],[2,1],[0,2],[1,2],[2,2]]];
+      const gap=n>6?19:n===6?14:n===4?14:n===2?0:18;
+      for(const [a,b] of patterns[n]){
+        const c=n===5&&a===1?red:n===4?(a===b?blue:jade):n===7&&!b?red:n===6?(b?red:jade):[jade,red,blue][b];
+        const x=32+(a-1)*gap,y=44+(b-1)*(n===2?19:n===4?18:26);
+        if(dots)dot(x,y,n===2?16:n===4?13:n>6?9:11,c);
+        else bamboo(x,y,n===2||n===4?31:22,c);
+      }
+    }
+  }else if(id===33){
+    for(const [x,y,w] of [[9,13,4],[15,19,1.5]])add('rect',{x,y,width:64-2*x,height:88-2*y,rx:2,fill:'none',stroke:blue,'stroke-width':w});
+    for(const y of [13,75])for(const x of [9,55])circle(x,y,3.5,blue);
+  }else if(id<33)letter('東南西北中發'[id-27],32,63,55,id===31?red:id===32?jade:ink);
+  else{
+    letter('春夏秋冬梅蘭竹菊'[id-34],19,32,28,id<38?red:blue);
+    line('M20 80Q38 64 44 35M31 68Q11 61 13 49Q23 53 31 68M36 61Q55 59 56 49Q43 51 36 61',jade,2.4,jade);
+    flower(44,34,14,[red,gold,blue,jade][(id-34)%4]);flower(19,47,8,red);
+  }
+  tileArt161.set(id,svg);return svg.cloneNode(true);
 }
